@@ -26,6 +26,7 @@
         "skipTaskbar": true,
         "resizable": false,
         "focus": false,
+        "focusable": false,
         "maximizable": false,
         "minimizable": false
       },

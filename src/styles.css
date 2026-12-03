@@ -19,3 +19,7 @@ body {
 body.pet-hover #stage {
   cursor: grab;
 }
+
+body.dragging #stage {
+  cursor: grabbing;
+}

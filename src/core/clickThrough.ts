@@ -24,6 +24,8 @@ const contains = (r: Rect, p: Point) =>
 export class ClickThroughController {
   private interactive = false;
   private cursor: Point | null = null;
+  /** While true (e.g. during a drag) the overlay keeps receiving input even off-pet. */
+  hold = false;
 
   constructor(private readonly getHitboxes: () => Rect[]) {}
 
@@ -41,7 +43,7 @@ export class ClickThroughController {
   /** Re-evaluate hover state; call every frame since pets move under a still cursor. */
   refresh(): void {
     const c = this.cursor;
-    const hovering = c !== null && this.getHitboxes().some((r) => contains(r, c));
+    const hovering = this.hold || (c !== null && this.getHitboxes().some((r) => contains(r, c)));
     if (hovering === this.interactive) return;
     this.interactive = hovering;
     document.body.classList.toggle("pet-hover", hovering);

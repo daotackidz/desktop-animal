@@ -1,5 +1,5 @@
 import type { AppConfig } from "../config";
-import type { Rect } from "../core/clickThrough";
+import type { Point, Rect } from "../core/clickThrough";
 import type { Stage } from "../core/stage";
 import { Effects } from "../effects/effects";
 import { spriteCache } from "../sprites/spriteCache";
@@ -26,14 +26,23 @@ export class PetManager {
     spriteCache.prune(config.pets.map((p) => p.colors));
   }
 
-  update(dt: number): void {
-    for (const pet of this.pets) pet.update(dt, this.stage, this.effects);
+  update(dt: number, cursor: Point | null): void {
+    for (const pet of this.pets) pet.update(dt, this.stage, this.effects, cursor);
     this.effects.update(dt);
   }
 
   draw(): void {
     for (const pet of this.pets) pet.draw(this.stage);
     this.effects.draw(this.stage);
+  }
+
+  /** Topmost pet under the point (pets drawn later are on top). */
+  petAt(p: Point): Pet | null {
+    for (let i = this.pets.length - 1; i >= 0; i--) {
+      const r = this.pets[i].hitbox;
+      if (p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) return this.pets[i];
+    }
+    return null;
   }
 
   get hitboxes(): Rect[] {

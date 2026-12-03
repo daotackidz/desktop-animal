@@ -1,6 +1,7 @@
 import { loadConfig, onConfigChanged } from "./config";
 import { ClickThroughController } from "./core/clickThrough";
 import { Stage } from "./core/stage";
+import { attachPetPointer } from "./pets/interaction";
 import { PetManager } from "./pets/petManager";
 
 const stage = new Stage(document.getElementById("stage") as HTMLCanvasElement);
@@ -9,6 +10,7 @@ pets.sync(loadConfig());
 onConfigChanged((config) => pets.sync(config)).catch((err) => console.error(err));
 
 const clickThrough = new ClickThroughController(() => pets.hitboxes);
+attachPetPointer(stage.canvas, pets, clickThrough);
 
 let last = performance.now();
 function frame(now: number) {
@@ -19,7 +21,7 @@ function frame(now: number) {
   last = now;
 
   stage.clear();
-  pets.update(dt);
+  pets.update(dt, clickThrough.cursorPosition);
   pets.draw();
   clickThrough.refresh();
 }
