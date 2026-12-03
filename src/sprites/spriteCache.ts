@@ -50,3 +50,31 @@ function rasterize(frame: Frame, palette: Record<Role, string>): HTMLCanvasEleme
 }
 
 export const spriteCache = new SpriteCache();
+
+export interface FrameBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const boundsCache = new WeakMap<Frame, FrameBounds>();
+
+/** Tight bounding box of the non-transparent pixels of a frame, in sprite pixels. */
+export function frameBounds(frame: Frame): FrameBounds {
+  let b = boundsCache.get(frame);
+  if (b) return b;
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  frame.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === ".") continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  });
+  b = maxX < 0 ? { x: 0, y: 0, width: 0, height: 0 } : { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+  boundsCache.set(frame, b);
+  return b;
+}

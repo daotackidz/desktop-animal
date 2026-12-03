@@ -3,11 +3,12 @@ use std::{thread, time::Duration};
 use serde::Serialize;
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
 
 const OVERLAY_LABEL: &str = "overlay";
+const SETTINGS_LABEL: &str = "settings";
 const CURSOR_POLL_INTERVAL: Duration = Duration::from_millis(16);
 
 /// Cursor position relative to the overlay window, in CSS (logical) pixels.
@@ -59,15 +60,37 @@ fn spawn_cursor_tracker(app: AppHandle) {
     });
 }
 
+/// Shows, un-minimizes and focuses the settings window.
+fn show_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let settings = MenuItem::with_id(app, "settings", "Cài đặt…", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
         .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_settings(tray.app_handle());
+            }
+        })
         .on_menu_event(|app, event| match event.id().as_ref() {
+            "settings" => show_settings(app),
             "toggle" => {
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
                     if window.is_visible().unwrap_or(false) {
@@ -90,6 +113,15 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .on_window_event(|window, event| {
+            // Keep the settings window alive so it can be reopened from the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == SETTINGS_LABEL {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let window = app
                 .get_webview_window(OVERLAY_LABEL)

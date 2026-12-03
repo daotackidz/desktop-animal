@@ -1,0 +1,100 @@
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { SPRITE_SETS } from "./sprites/registry";
+import type { PetColors, PetKind } from "./sprites/types";
+
+/**
+ * Shared contract between the settings window (writer) and the overlay (reader).
+ * Both windows share the same origin, so localStorage is the store; an event
+ * notifies the overlay to re-sync immediately.
+ */
+export interface PetConfig {
+  /** Stable unique id (used to keep a pet's on-screen state across config edits). */
+  id: string;
+  kind: PetKind;
+  name: string;
+  colors: PetColors;
+  /** Screen pixels per sprite pixel, 2..6. */
+  scale: number;
+  /** Speed multiplier, 0.5..2. */
+  speed: number;
+}
+
+export interface AppConfig {
+  pets: PetConfig[];
+}
+
+export const LIMITS = {
+  scale: { min: 2, max: 6, default: 3 },
+  speed: { min: 0.5, max: 2, default: 1 },
+  maxPets: 12,
+} as const;
+
+const STORAGE_KEY = "desktop-animal.config.v1";
+const CHANGED_EVENT = "config-changed";
+
+export function newPetConfig(kind: PetKind, name?: string): PetConfig {
+  const set = SPRITE_SETS[kind];
+  return {
+    id: crypto.randomUUID(),
+    kind,
+    name: name ?? set.name,
+    colors: { ...set.defaultColors },
+    scale: LIMITS.scale.default,
+    speed: LIMITS.speed.default,
+  };
+}
+
+export function defaultConfig(): AppConfig {
+  return { pets: [newPetConfig("cat")] };
+}
+
+const clamp = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+
+/** Validates untrusted (stored) data, dropping or repairing invalid entries. */
+export function sanitizeConfig(raw: unknown): AppConfig {
+  const pets = (raw as AppConfig | null)?.pets;
+  if (!Array.isArray(pets)) return defaultConfig();
+  const clean: PetConfig[] = [];
+  for (const p of pets.slice(0, LIMITS.maxPets)) {
+    if (!p || !(p.kind in SPRITE_SETS)) continue;
+    const set = SPRITE_SETS[p.kind as PetKind];
+    clean.push({
+      id: typeof p.id === "string" && p.id ? p.id : crypto.randomUUID(),
+      kind: p.kind,
+      name: typeof p.name === "string" ? p.name.slice(0, 40) : set.name,
+      colors: {
+        body: isHex(p.colors?.body) ? p.colors.body : set.defaultColors.body,
+        accent: isHex(p.colors?.accent) ? p.colors.accent : set.defaultColors.accent,
+      },
+      scale: clamp(p.scale, LIMITS.scale.min, LIMITS.scale.max, LIMITS.scale.default),
+      speed: clamp(p.speed, LIMITS.speed.min, LIMITS.speed.max, LIMITS.speed.default),
+    });
+  }
+  return { pets: clean };
+}
+
+export function loadConfig(): AppConfig {
+  try {
+    const text = localStorage.getItem(STORAGE_KEY);
+    if (text) return sanitizeConfig(JSON.parse(text));
+  } catch {
+    // fall through to defaults
+  }
+  // Persist defaults right away so every window starts from the same pet ids.
+  const config = defaultConfig();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  return config;
+}
+
+/** Persist and broadcast to all windows. */
+export async function saveConfig(config: AppConfig): Promise<void> {
+  const clean = sanitizeConfig(config);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  await emit(CHANGED_EVENT, clean);
+}
+
+export function onConfigChanged(cb: (config: AppConfig) => void): Promise<UnlistenFn> {
+  return listen<AppConfig>(CHANGED_EVENT, (e) => cb(sanitizeConfig(e.payload)));
+}

@@ -1,4 +1,4 @@
-﻿# Desktop Animal
+# Desktop Animal
 
 ThÃº cÆ°ng pixel art Ä‘i láº¡i trÃªn mÃ n hÃ¬nh desktop. XÃ¢y dá»±ng báº±ng **Tauri 2** (Rust) + **TypeScript/Canvas** (Vite).
 

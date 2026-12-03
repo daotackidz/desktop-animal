@@ -1,12 +1,14 @@
-﻿import { ClickThroughController } from "./core/clickThrough";
+import { loadConfig, onConfigChanged } from "./config";
+import { ClickThroughController } from "./core/clickThrough";
 import { Stage } from "./core/stage";
-import { Pet } from "./pets/pet";
-import { PET_KINDS } from "./sprites/registry";
+import { PetManager } from "./pets/petManager";
 
 const stage = new Stage(document.getElementById("stage") as HTMLCanvasElement);
-// Phase 2 demo: one of each kind, spread across the screen. Phase 4 replaces this with user-chosen pets.
-const pets = PET_KINDS.map((kind, i) => new Pet({ kind, x: ((i + 0.5) / PET_KINDS.length) * stage.width }));
-const clickThrough = new ClickThroughController(() => pets.map((p) => p.hitbox));
+const pets = new PetManager(stage);
+pets.sync(loadConfig());
+onConfigChanged((config) => pets.sync(config)).catch((err) => console.error(err));
+
+const clickThrough = new ClickThroughController(() => pets.hitboxes);
 
 let last = performance.now();
 function frame(now: number) {
@@ -17,10 +19,8 @@ function frame(now: number) {
   last = now;
 
   stage.clear();
-  for (const pet of pets) {
-    pet.update(dt, stage);
-    pet.draw(stage);
-  }
+  pets.update(dt);
+  pets.draw();
   clickThrough.refresh();
 }
 

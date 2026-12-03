@@ -1,0 +1,100 @@
+import type { Stage } from "../core/stage";
+
+interface Particle {
+  kind: "dust" | "zzz" | "heart";
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  size: number;
+}
+
+const HEART = [".oo.oo.", "oppoppo", "oppppwo", ".opppo.", "..opo..", "...o..."];
+const Z = ["oooo", "..o.", ".o..", "oooo"];
+
+/** Lightweight pixel-style particle system shared by all pets. */
+export class Effects {
+  private particles: Particle[] = [];
+
+  dust(x: number, y: number, count = 3, dir = 0): void {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        kind: "dust",
+        x: x + (Math.random() - 0.5) * 10,
+        y: y - Math.random() * 4,
+        vx: -dir * (20 + Math.random() * 30) + (Math.random() - 0.5) * 30,
+        vy: -(10 + Math.random() * 25),
+        age: 0,
+        life: 0.4 + Math.random() * 0.3,
+        size: 2 + Math.floor(Math.random() * 3),
+      });
+    }
+  }
+
+  zzz(x: number, y: number, scale: number): void {
+    this.particles.push({ kind: "zzz", x, y, vx: 12, vy: -18, age: 0, life: 2.2, size: Math.max(1, scale - 1) });
+  }
+
+  heart(x: number, y: number, scale: number): void {
+    this.particles.push({
+      kind: "heart",
+      x: x + (Math.random() - 0.5) * 16,
+      y,
+      vx: (Math.random() - 0.5) * 20,
+      vy: -40 - Math.random() * 20,
+      age: 0,
+      life: 1.2,
+      size: Math.max(1, scale - 1),
+    });
+  }
+
+  update(dt: number): void {
+    for (const p of this.particles) {
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === "dust") p.vy += 60 * dt;
+      if (p.kind === "zzz") p.vx = 12 * Math.cos(p.age * 3);
+    }
+    this.particles = this.particles.filter((p) => p.age < p.life);
+  }
+
+  draw(stage: Stage): void {
+    const { ctx } = stage;
+    for (const p of this.particles) {
+      const t = p.age / p.life;
+      ctx.globalAlpha = Math.max(0, 1 - t * t);
+      if (p.kind === "dust") {
+        ctx.fillStyle = "#d8cbb8";
+        const s = Math.max(1, Math.round(p.size * (1 - t * 0.5)));
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
+      } else if (p.kind === "zzz") {
+        const size = p.size * (0.6 + t * 0.6);
+        const s = Math.max(1, Math.round(size));
+        // dark drop shadow keeps the white Z readable on light and dark wallpapers
+        drawPixels(ctx, Z, p.x + s, p.y + s, size, "#3a2340");
+        drawPixels(ctx, Z, p.x, p.y, size, "#ffffff");
+      } else {
+        drawPixels(ctx, HEART, p.x, p.y, p.size);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+const COLORS: Record<string, string> = { o: "#3a2340", p: "#ff6b8b", w: "#ffffff" };
+
+function drawPixels(ctx: CanvasRenderingContext2D, grid: string[], cx: number, cy: number, size: number, color?: string): void {
+  const s = Math.max(1, Math.round(size));
+  const x0 = Math.round(cx - (grid[0].length * s) / 2);
+  const y0 = Math.round(cy - grid.length * s);
+  grid.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch === ".") return;
+      ctx.fillStyle = color ?? COLORS[ch] ?? "#fff";
+      ctx.fillRect(x0 + x * s, y0 + y * s, s, s);
+    }),
+  );
+}
