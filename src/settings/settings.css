@@ -343,3 +343,16 @@ input[type="color"] {
   display: flex;
   justify-content: flex-end;
 }
+
+.autostart-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.autostart-toggle input {
+  accent-color: var(--accent);
+}

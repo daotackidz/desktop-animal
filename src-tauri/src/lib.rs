@@ -2,14 +2,16 @@ use std::{thread, time::Duration};
 
 use serde::Serialize;
 use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
 
 const OVERLAY_LABEL: &str = "overlay";
 const SETTINGS_LABEL: &str = "settings";
 const CURSOR_POLL_INTERVAL: Duration = Duration::from_millis(16);
+/// Re-check the work area about once per second (in cursor-poll ticks).
+const WORK_AREA_CHECK_TICKS: u32 = 60;
 
 /// Cursor position relative to the overlay window, in CSS (logical) pixels.
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -19,28 +21,40 @@ struct CursorPos {
 }
 
 /// Stretches the overlay over the primary monitor's work area (excluding the taskbar),
-/// so the bottom edge of the window is the "ground" pets walk on.
+/// so the bottom edge of the window is the "ground" pets walk on. No-op when already fitted.
 fn fit_overlay_to_work_area(window: &WebviewWindow) -> tauri::Result<()> {
     let monitor = window
         .primary_monitor()?
         .or(window.current_monitor()?)
         .ok_or(tauri::Error::WindowNotFound)?;
     let area = monitor.work_area();
-    window.set_position(PhysicalPosition::new(area.position.x, area.position.y))?;
-    window.set_size(PhysicalSize::new(area.size.width, area.size.height))?;
+    let pos = PhysicalPosition::new(area.position.x, area.position.y);
+    let size = PhysicalSize::new(area.size.width, area.size.height);
+    if window.outer_position()? != pos {
+        window.set_position(pos)?;
+    }
+    if window.inner_size()? != size {
+        window.set_size(size)?;
+    }
     Ok(())
 }
 
 /// Streams the global cursor position to the overlay so the frontend can hit-test pets
-/// and toggle click-through only while the cursor hovers a pet.
+/// and toggle click-through only while the cursor hovers a pet. Also re-fits the overlay
+/// periodically to follow resolution / taskbar changes.
 fn spawn_cursor_tracker(app: AppHandle) {
     thread::spawn(move || {
         let mut last: Option<CursorPos> = None;
+        let mut ticks: u32 = 0;
         loop {
             thread::sleep(CURSOR_POLL_INTERVAL);
             let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
                 break;
             };
+            ticks = ticks.wrapping_add(1);
+            if ticks % WORK_AREA_CHECK_TICKS == 0 {
+                let _ = fit_overlay_to_work_area(&window);
+            }
             let (Ok(cursor), Ok(origin), Ok(scale)) = (
                 app.cursor_position(),
                 window.inner_position(),
@@ -113,6 +127,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .on_window_event(|window, event| {
             // Keep the settings window alive so it can be reopened from the tray.
             if let WindowEvent::CloseRequested { api, .. } = event {

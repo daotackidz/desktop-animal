@@ -1,6 +1,7 @@
 import { LIMITS, loadConfig, newPetConfig, saveConfig, type AppConfig, type PetConfig } from "../config";
 import { PET_KINDS, SPRITE_SETS } from "../sprites/registry";
 import type { PetColors, PetKind } from "../sprites/types";
+import { mountAutostartToggle } from "./autostart";
 import { SettingsUi } from "./ui";
 
 const SAVE_DEBOUNCE_MS = 150;
@@ -96,6 +97,7 @@ const ui = new SettingsUi(document.getElementById("app")!, {
 });
 
 renderAll();
+mountAutostartToggle(document.querySelector<HTMLElement>(".sidebar")!).catch((err: unknown) => console.error(err));
 // Store the config shown here so the overlay and this window start from the same pet ids.
 persistNow();
 window.addEventListener("pagehide", () => {

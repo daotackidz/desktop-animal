@@ -175,6 +175,22 @@ export class Pet {
     this.enter(this.state === "chase" ? "idle" : "chase");
   }
 
+  /** Free to react to another pet (awake, on the ground, not busy with the user). */
+  get sociable(): boolean {
+    return this.state === "idle" || this.state === "walk" || this.state === "run" || this.state === "sit";
+  }
+
+  /** Meet another pet: turn toward it and sit happily. */
+  greet(otherX: number, effects: Effects): void {
+    this.facing = otherX >= this.x + this.width / 2 ? 1 : -1;
+    this.enter("happy");
+    this.emitHeart(effects);
+  }
+
+  get centerX(): number {
+    return this.x + this.width / 2;
+  }
+
   private emitHeart(effects: Effects): void {
     const b = this.visibleBounds;
     effects.heart(b.x + b.width / 2, b.y, this.scale);
