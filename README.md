@@ -1,40 +1,48 @@
 # Desktop Animal
 
-ThÃº cÆ°ng pixel art Ä‘i láº¡i trÃªn mÃ n hÃ¬nh desktop. XÃ¢y dá»±ng báº±ng **Tauri 2** (Rust) + **TypeScript/Canvas** (Vite).
+Thú cưng pixel art đi lại trên màn hình desktop. Xây dựng bằng **Tauri 2** (Rust) + **TypeScript/Canvas** (Vite).
 
-## YÃªu cáº§u
+## Yêu cầu
 
 - Node.js 20+
 - Rust (stable, MSVC toolchain) + Visual Studio Build Tools (C++)
-- WebView2 (cÃ³ sáºµn trÃªn Windows 10/11)
+- WebView2 (có sẵn trên Windows 10/11)
 
-## Cháº¡y
+## Chạy
 
 ```powershell
 npm install
-npm run tauri dev     # cháº¿ Ä‘á»™ phÃ¡t triá»ƒn
-npm run tauri build   # Ä‘Ã³ng gÃ³i installer
+npm run tauri dev     # chế độ phát triển
+npm run tauri build   # đóng gói installer
 ```
 
-App khÃ´ng hiá»‡n trÃªn taskbar â€” dÃ¹ng **icon á»Ÿ khay há»‡ thá»‘ng** Ä‘á»ƒ áº©n/hiá»‡n thÃº cÆ°ng hoáº·c thoÃ¡t.
+App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để ẩn/hiện thú cưng hoặc thoát.
 
-## Kiáº¿n trÃºc
+## Công cụ sprite
 
-| Pháº§n | File | Vai trÃ² |
+`npm run sprites [kind...]` — kiểm tra dữ liệu sprite và xuất ảnh xem trước `previews/<kind>.png` (mỗi hàng một animation; nửa phải là bản đổi màu).
+
+## Kiến trúc
+
+| Phần | File | Vai trò |
 |---|---|---|
-| Overlay window | `src-tauri/src/lib.rs` | Cá»­a sá»• trong suá»‘t, luÃ´n trÃªn cÃ¹ng, phá»§ work area (chá»«a taskbar); tray menu |
-| Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust gá»­i vá»‹ trÃ­ chuá»™t toÃ n cá»¥c (~60Hz) qua event `cursor-pos` |
-| Click-through | `src/core/clickThrough.ts` | Hit-test pet; chá»‰ báº¯t chuá»™t khi con trá» náº±m trÃªn pet, cÃ²n láº¡i click xuyÃªn qua |
-| Stage | `src/core/stage.ts` | Canvas toÃ n mÃ n hÃ¬nh, xá»­ lÃ½ DPI |
-| Pets | `src/pets/` | Logic vÃ  hiá»ƒn thá»‹ thÃº cÆ°ng |
+| Overlay window | `src-tauri/src/lib.rs` | Cửa sổ trong suốt, luôn trên cùng, phủ work area (chừa taskbar); tray menu; cửa sổ cài đặt ẩn thay vì đóng |
+| Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust gửi vị trí chuột toàn cục (~60Hz) qua event `cursor-pos` |
+| Click-through | `src/core/clickThrough.ts` | Hit-test pet; chỉ bắt chuột khi con trỏ nằm trên pet, còn lại click xuyên qua |
+| Stage | `src/core/stage.ts` | Canvas toàn màn hình, xử lý DPI |
+| Sprites | `src/sprites/` | Định dạng pixel-art theo *role* (`types.ts`), đổi màu palette-swap (`palette.ts`), cache canvas, animator; dữ liệu 6 pet trong `pets/` |
+| Pets | `src/pets/` | `pet.ts`: vật lý (trọng lực, nảy) + máy trạng thái hành vi; `petManager.ts`: đồng bộ pet theo cấu hình |
+| Hiệu ứng | `src/effects/` | Bụi khi chạy/tiếp đất, Zzz khi ngủ, tim (dùng ở GĐ 5) |
+| Cấu hình | `src/config.ts` | Danh sách pet lưu trong localStorage; cửa sổ cài đặt ghi, overlay đọc qua event `config-changed` |
+| Cài đặt | `settings.html`, `src/settings/` | Cửa sổ quản lý pet |
 
-## Tiáº¿n Ä‘á»™
+## Tiến độ
 
-- [x] GÄ 0 â€” Khá»Ÿi táº¡o dá»± Ã¡n
-- [x] GÄ 1 â€” Overlay window + click-through chá»n lá»c
-- [ ] GÄ 2 â€” Sprite & animation engine, Ä‘á»•i mÃ u
-- [ ] GÄ 3 â€” Behavior AI + hiá»‡u á»©ng
-- [ ] GÄ 4 â€” UI quáº£n lÃ½ pet + tray
-- [ ] GÄ 5 â€” TÆ°Æ¡ng tÃ¡c chuá»™t
-- [ ] GÄ 6 â€” Nhiá»u pet + lÆ°u cáº¥u hÃ¬nh
-- [ ] GÄ 7 â€” Test, tá»‘i Æ°u, Ä‘Ã³ng gÃ³i
+- [x] GĐ 0 — Khởi tạo dự án
+- [x] GĐ 1 — Overlay window + click-through chọn lọc
+- [x] GĐ 2 — Sprite & animation engine, đổi màu
+- [x] GĐ 3 — Behavior AI + hiệu ứng
+- [x] GĐ 4 — UI quản lý pet + tray
+- [ ] GĐ 5 — Tương tác chuột
+- [ ] GĐ 6 — Nhiều pet + lưu cấu hình
+- [ ] GĐ 7 — Test, tối ưu, đóng gói

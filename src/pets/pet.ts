@@ -9,7 +9,7 @@ import type { PetSpriteSet } from "../sprites/types";
 
 export type PetState = "idle" | "walk" | "run" | "sit" | "sleep" | "fall";
 
-const GRAVITY = 2200; // px/sÂ²
+const GRAVITY = 2200; // px/s^2
 const BOUNCE_MIN_SPEED = 450; // landing faster than this bounces
 const BOUNCE_DAMPING = 0.32;
 const WALK_SPEED = 40; // px/s at scale 3, speed 1
