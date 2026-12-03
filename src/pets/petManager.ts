@@ -13,6 +13,9 @@ const GREET_CHANCE = 0.6;
 export class PetManager {
   private pets: Pet[] = [];
   private readonly lastGreet = new Map<string, number>();
+  private prevRects: Rect[] = [];
+  private prevFrames: string[] = [];
+  private prevFx = false;
   readonly effects = new Effects();
 
   constructor(private readonly stage: Stage) {}
@@ -62,6 +65,39 @@ export class PetManager {
   draw(): void {
     for (const pet of this.pets) pet.draw(this.stage);
     this.effects.draw(this.stage);
+  }
+
+  /**
+   * Repaint only when something visible changed, clearing just the areas pets/particles
+   * occupied last time and occupy now (a full-screen clear keeps the compositor busy).
+   */
+  render(): void {
+    const rects: Rect[] = this.pets.map((p) => p.drawRect);
+    const frames = this.pets.map((p) => p.renderKey);
+    const fx = this.effects.bounds();
+    if (fx) rects.push(fx);
+
+    const changed =
+      fx !== null ||
+      this.prevFx ||
+      frames.length !== this.prevFrames.length ||
+      frames.some((f, i) => f !== this.prevFrames[i]);
+    if (!changed) return;
+
+    const { ctx } = this.stage;
+    for (const r of [...this.prevRects, ...rects]) {
+      ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
+    }
+    this.draw();
+    this.prevRects = rects;
+    this.prevFrames = frames;
+    this.prevFx = fx !== null;
+  }
+
+  /** Forget what was drawn (after the canvas was resized/cleared). */
+  invalidate(): void {
+    this.prevFrames = [];
+    this.prevFx = true;
   }
 
   /** Topmost pet under the point (pets drawn later are on top). */

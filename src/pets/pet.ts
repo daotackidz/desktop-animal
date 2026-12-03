@@ -162,10 +162,10 @@ export class Pet {
     this.enter("fall");
   }
 
-  /** Click: the pet sits happily with hearts (also wakes it up). */
+  /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
   pat(effects: Effects): void {
     if (this.busy) return;
-    this.enter("happy");
+    if (this.state !== "chase") this.enter("happy");
     this.emitHeart(effects);
   }
 
@@ -301,6 +301,17 @@ export class Pet {
       ctx.drawImage(img, 0, 0, this.width, this.height);
       ctx.restore();
     }
+  }
+
+  /** Changes whenever the pet would look different on screen. */
+  get renderKey(): string {
+    const { body, accent } = this.config.colors;
+    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${Math.round(this.x)}|${Math.round(this.y)}|${this.facing}|${this.scale}|${body}|${accent}`;
+  }
+
+  /** Screen area the sprite image is drawn into. */
+  get drawRect(): Rect {
+    return { x: Math.round(this.x), y: Math.round(this.y), width: this.width, height: this.height };
   }
 
   /** Screen-space box around the visible pixels of the current frame (mirrored when facing left). */

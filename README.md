@@ -16,6 +16,12 @@ npm run tauri dev     # chế độ phát triển
 npm run tauri build   # đóng gói installer
 ```
 
+File cài đặt sau khi build nằm ở `src-tauri/target/release/bundle/`:
+- `nsis/Desktop Animal_<version>_x64-setup.exe` (~1.4 MB, khuyên dùng)
+- `msi/Desktop Animal_<version>_x64_en-US.msi` (~2 MB)
+
+Chỉ một bản app chạy tại một thời điểm: mở app lần nữa sẽ mở cửa sổ Cài đặt của bản đang chạy.
+
 App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để ẩn/hiện thú cưng hoặc thoát.
 
 ## Tương tác
@@ -29,18 +35,24 @@ Overlay không chiếm focus, nên click vào pet không làm mất focus cửa 
 ## Công cụ sprite
 
 `npm run sprites [kind...]` — kiểm tra dữ liệu sprite và xuất ảnh xem trước `previews/<kind>.png` (mỗi hàng một animation; nửa phải là bản đổi màu).
+`node scripts/sprite-tool.ts --icon cat` rồi `npx tauri icon previews/icon.png` — tạo lại icon app từ sprite.
+
+## Hiệu năng
+
+Overlay chạy 30 khung hình/giây và chỉ vẽ lại khi pet thay đổi, chỉ xóa vùng quanh pet thay vì cả màn hình. Cửa sổ Cài đặt chỉ được tạo khi mở và bị hủy khi đóng.
+Bản release, 1 pet đang hoạt động: khoảng 4–6% của **một** nhân CPU (lúc đầu là ~51%), ~170 MB bộ nhớ riêng (phần lớn là WebView2).
 
 ## Kiến trúc
 
 | Phần | File | Vai trò |
 |---|---|---|
-| Overlay window | `src-tauri/src/lib.rs` | Cửa sổ trong suốt, luôn trên cùng, phủ work area (chừa taskbar); tray menu; cửa sổ cài đặt ẩn thay vì đóng |
+| Overlay window | `src-tauri/src/lib.rs` | Cửa sổ trong suốt, luôn trên cùng, không chiếm focus, phủ work area (chừa taskbar, tự khớp lại khi đổi độ phân giải); tray menu; cửa sổ Cài đặt tạo khi cần; single-instance; autostart |
 | Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust gửi vị trí chuột toàn cục (~60Hz) qua event `cursor-pos` |
 | Click-through | `src/core/clickThrough.ts` | Hit-test pet; chỉ bắt chuột khi con trỏ nằm trên pet, còn lại click xuyên qua |
 | Stage | `src/core/stage.ts` | Canvas toàn màn hình, xử lý DPI |
 | Sprites | `src/sprites/` | Định dạng pixel-art theo *role* (`types.ts`), đổi màu palette-swap (`palette.ts`), cache canvas, animator; dữ liệu 6 pet trong `pets/` |
 | Pets | `src/pets/` | `pet.ts`: vật lý (trọng lực, nảy, ném) + máy trạng thái hành vi; `interaction.ts`: click/kéo/double-click; `petManager.ts`: đồng bộ pet theo cấu hình |
-| Hiệu ứng | `src/effects/` | Bụi khi chạy/tiếp đất, Zzz khi ngủ, tim (dùng ở GĐ 5) |
+| Hiệu ứng | `src/effects/` | Bụi khi chạy/tiếp đất, Zzz khi ngủ, tim khi vuốt ve / hai pet gặp nhau |
 | Cấu hình | `src/config.ts` | Danh sách pet lưu trong localStorage; cửa sổ cài đặt ghi, overlay đọc qua event `config-changed` |
 | Cài đặt | `settings.html`, `src/settings/` | Cửa sổ quản lý pet |
 
@@ -52,5 +64,10 @@ Overlay không chiếm focus, nên click vào pet không làm mất focus cửa 
 - [x] GĐ 3 — Behavior AI + hiệu ứng
 - [x] GĐ 4 — UI quản lý pet + tray
 - [x] GĐ 5 — Tương tác chuột
-- [ ] GĐ 6 — Nhiều pet + lưu cấu hình
-- [ ] GĐ 7 — Test, tối ưu, đóng gói
+- [x] GĐ 6 — Nhiều pet + lưu cấu hình + khởi động cùng Windows
+- [x] GĐ 7 — Test, tối ưu, đóng gói
+
+## Giới hạn hiện tại
+
+- Overlay chỉ phủ màn hình chính (chưa hỗ trợ đa màn hình).
+- Chưa đặt CSP (`csp: null`); hiện an toàn vì toàn bộ nội dung là file cục bộ và text người dùng chỉ được gán qua `textContent`.

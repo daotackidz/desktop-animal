@@ -50,6 +50,25 @@ export class Effects {
     });
   }
 
+  get active(): boolean {
+    return this.particles.length > 0;
+  }
+
+  /** Screen area covered by live particles (generously padded), or null when there are none. */
+  bounds(): { x: number; y: number; width: number; height: number } | null {
+    if (this.particles.length === 0) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of this.particles) {
+      // hearts/Z are drawn centered above (x, y) and grow with size
+      const r = p.kind === "dust" ? p.size + 2 : p.size * 9 + 4;
+      minX = Math.min(minX, p.x - r);
+      maxX = Math.max(maxX, p.x + r);
+      minY = Math.min(minY, p.y - r);
+      maxY = Math.max(maxY, p.y + r);
+    }
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }
+
   update(dt: number): void {
     for (const p of this.particles) {
       p.age += dt;

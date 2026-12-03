@@ -29,18 +29,6 @@
         "focusable": false,
         "maximizable": false,
         "minimizable": false
-      },
-      {
-        "label": "settings",
-        "title": "Desktop Animal — Cài đặt",
-        "url": "settings.html",
-        "width": 760,
-        "height": 560,
-        "visible": false,
-        "center": true,
-        "transparent": false,
-        "decorations": true,
-        "resizable": true
       }
     ],
     "security": {

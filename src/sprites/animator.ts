@@ -33,8 +33,12 @@ export class Animator {
   }
 
   get frame(): Frame {
+    return this.anim.frames[this.frameIndex];
+  }
+
+  get frameIndex(): number {
     const { frames, fps, loop } = this.anim;
     const i = Math.floor(this.time * fps);
-    return frames[loop ? i % frames.length : Math.min(i, frames.length - 1)];
+    return loop ? i % frames.length : Math.min(i, frames.length - 1);
   }
 }

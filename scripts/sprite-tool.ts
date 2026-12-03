@@ -1,5 +1,6 @@
 // Validates sprite sets and renders preview sheets (PNG) without any dependencies.
 // Usage: node scripts/sprite-tool.ts [kind...]   -> writes previews/<kind>.png
+//        node scripts/sprite-tool.ts --icon [kind] -> writes previews/icon.png (1024², for `tauri icon`)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { buildPalette, hexToRgb } from "../src/sprites/palette.ts";
@@ -108,7 +109,45 @@ function renderSheet(set: PetSpriteSet): Buffer {
   return encodePng(W, H, px);
 }
 
-const requested = process.argv.slice(2);
+/** App icon: first idle frame of `kind`, cropped to its visible pixels and centered on a 1024² transparent canvas. */
+function renderIcon(set: PetSpriteSet): Buffer {
+  const SIZE = 1024;
+  const frame = set.animations.idle.frames[0];
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  frame.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === ".") return;
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }));
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const scale = Math.floor((SIZE * 0.9) / Math.max(w, h));
+  const ox = Math.floor((SIZE - w * scale) / 2);
+  const oy = Math.floor((SIZE - h * scale) / 2);
+  const pal = buildPalette(set.defaultColors);
+  const px = new Uint8Array(SIZE * SIZE * 4);
+  for (let y = minY; y <= maxY; y++)
+    for (let x = minX; x <= maxX; x++) {
+      const ch = frame[y][x];
+      if (ch === ".") continue;
+      const rgb = hexToRgb(pal[ch as keyof typeof pal]);
+      for (let dy = 0; dy < scale; dy++)
+        for (let dx = 0; dx < scale; dx++)
+          px.set([...rgb, 255], ((oy + (y - minY) * scale + dy) * SIZE + ox + (x - minX) * scale + dx) * 4);
+    }
+  return encodePng(SIZE, SIZE, px);
+}
+
+const args = process.argv.slice(2);
+if (args[0] === "--icon") {
+  const kind = args[1] ?? "cat";
+  const set: PetSpriteSet = (await import(`../src/sprites/pets/${kind}.ts`)).default;
+  mkdirSync("previews", { recursive: true });
+  writeFileSync("previews/icon.png", renderIcon(set));
+  console.log(`✓ icon from ${kind} -> previews/icon.png (run: npx tauri icon previews/icon.png)`);
+  process.exit(0);
+}
+
+const requested = args;
 const kinds = requested.length ? requested : KINDS;
 let failed = false;
 mkdirSync("previews", { recursive: true });

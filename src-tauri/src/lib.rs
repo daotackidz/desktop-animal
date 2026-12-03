@@ -2,7 +2,8 @@ use std::{thread, time::Duration};
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -45,21 +46,21 @@ fn fit_overlay_to_work_area(window: &WebviewWindow) -> tauri::Result<()> {
 fn spawn_cursor_tracker(app: AppHandle) {
     thread::spawn(move || {
         let mut last: Option<CursorPos> = None;
+        // Window geometry rarely changes; each query is a blocking round trip to the
+        // event loop, so refresh it only on the periodic work-area check.
+        let mut geometry: Option<(PhysicalPosition<i32>, f64)> = None;
         let mut ticks: u32 = 0;
         loop {
             thread::sleep(CURSOR_POLL_INTERVAL);
             let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
                 break;
             };
-            ticks = ticks.wrapping_add(1);
-            if ticks % WORK_AREA_CHECK_TICKS == 0 {
+            if ticks % WORK_AREA_CHECK_TICKS == 0 || geometry.is_none() {
                 let _ = fit_overlay_to_work_area(&window);
+                geometry = window.inner_position().ok().zip(window.scale_factor().ok());
             }
-            let (Ok(cursor), Ok(origin), Ok(scale)) = (
-                app.cursor_position(),
-                window.inner_position(),
-                window.scale_factor(),
-            ) else {
+            ticks = ticks.wrapping_add(1);
+            let (Some((origin, scale)), Ok(cursor)) = (geometry, app.cursor_position()) else {
                 continue;
             };
             let pos = CursorPos {
@@ -74,13 +75,32 @@ fn spawn_cursor_tracker(app: AppHandle) {
     });
 }
 
-/// Shows, un-minimizes and focuses the settings window.
+/// Focuses the settings window, creating it on demand. It is destroyed when closed,
+/// so its preview animations don't run for the whole lifetime of the app.
 fn show_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        return;
     }
+    // Building a webview from an event handler on the main thread deadlocks on Windows.
+    let app = app.clone();
+    thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(
+            &app,
+            SETTINGS_LABEL,
+            WebviewUrl::App("settings.html".into()),
+        )
+        .title("Desktop Animal — Cài đặt")
+        .inner_size(760.0, 560.0)
+        .min_inner_size(640.0, 460.0)
+        .center()
+        .build();
+        if let Err(err) = built {
+            eprintln!("failed to open settings window: {err}");
+        }
+    });
 }
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -127,16 +147,10 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be registered first. Launching the app again (e.g. after autostart) opens
+        // settings in the running instance instead of stacking a second overlay.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_settings(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .on_window_event(|window, event| {
-            // Keep the settings window alive so it can be reopened from the tray.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == SETTINGS_LABEL {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-        })
         .setup(|app| {
             let window = app
                 .get_webview_window(OVERLAY_LABEL)
