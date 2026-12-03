@@ -1,7 +1,7 @@
 import type { Stage } from "../core/stage";
 
 interface Particle {
-  kind: "dust" | "zzz" | "heart";
+  kind: "dust" | "zzz" | "heart" | "star";
   x: number;
   y: number;
   vx: number;
@@ -9,10 +9,15 @@ interface Particle {
   age: number;
   life: number;
   size: number;
+  /** Chỉ cho star: (x, y) là tâm quỹ đạo, phase là góc lúc age = 0. */
+  phase?: number;
+  radius?: number;
 }
 
 const HEART = [".oo.oo.", "oppoppo", "oppppwo", ".opppo.", "..opo..", "...o..."];
 const Z = ["oooo", "..o.", ".o..", "oooo"];
+const STAR = ["..o..", ".oyo.", "oyyyo", ".oyo.", "..o.."];
+const STAR_SPIN = 7; // rad/s
 
 /** Lightweight pixel-style particle system shared by all pets. */
 export class Effects {
@@ -50,6 +55,14 @@ export class Effects {
     });
   }
 
+  /** `count` stars orbiting (x, y) for `life` seconds; `elapsed` keeps the spin continuous across repeated calls. */
+  stars(x: number, y: number, radius: number, scale: number, life: number, elapsed: number, count = 3): void {
+    for (let i = 0; i < count; i++) {
+      const a = elapsed * STAR_SPIN + (i * Math.PI * 2) / count;
+      this.particles.push({ kind: "star", x, y, vx: 0, vy: 0, age: 0, life, size: Math.max(1, scale - 1), phase: a, radius });
+    }
+  }
+
   get active(): boolean {
     return this.particles.length > 0;
   }
@@ -60,7 +73,7 @@ export class Effects {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of this.particles) {
       // hearts/Z are drawn centered above (x, y) and grow with size
-      const r = p.kind === "dust" ? p.size + 2 : p.size * 9 + 4;
+      const r = p.kind === "dust" ? p.size + 2 : p.size * 9 + 4 + (p.radius ?? 0);
       minX = Math.min(minX, p.x - r);
       maxX = Math.max(maxX, p.x + r);
       minY = Math.min(minY, p.y - r);
@@ -95,6 +108,10 @@ export class Effects {
         // dark drop shadow keeps the white Z readable on light and dark wallpapers
         drawPixels(ctx, Z, p.x + s, p.y + s, size, "#3a2340");
         drawPixels(ctx, Z, p.x, p.y, size, "#ffffff");
+      } else if (p.kind === "star") {
+        const a = (p.phase ?? 0) + p.age * STAR_SPIN;
+        const r = p.radius ?? 0;
+        drawPixels(ctx, STAR, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.35, p.size);
       } else {
         drawPixels(ctx, HEART, p.x, p.y, p.size);
       }
@@ -103,7 +120,7 @@ export class Effects {
   }
 }
 
-const COLORS: Record<string, string> = { o: "#3a2340", p: "#ff6b8b", w: "#ffffff" };
+const COLORS: Record<string, string> = { o: "#3a2340", p: "#ff6b8b", w: "#ffffff", y: "#ffd84a" };
 
 function drawPixels(ctx: CanvasRenderingContext2D, grid: string[], cx: number, cy: number, size: number, color?: string): void {
   const s = Math.max(1, Math.round(size));

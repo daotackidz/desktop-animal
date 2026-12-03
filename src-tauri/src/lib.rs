@@ -75,6 +75,210 @@ fn spawn_cursor_tracker(app: AppHandle) {
     });
 }
 
+const PLATFORM_POLL_INTERVAL: Duration = Duration::from_millis(150);
+/// Đọc lại vị trí overlay ~1,5s một lần; phát lại danh sách ~3s một lần cho webview vừa nạp lại.
+const PLATFORM_GEOMETRY_TICKS: u32 = 10;
+const PLATFORM_REEMIT_TICKS: u32 = 20;
+/// Mép quá sát đỉnh work area (cửa sổ toàn màn hình...) thì pet không có chỗ đứng.
+const PLATFORM_MIN_TOP_GAP: f64 = 48.0;
+const PLATFORM_MIN_WIDTH: f64 = 32.0;
+const WINDOW_MIN_SIZE: i32 = 64;
+
+/// Top edge segment of another app's window, in overlay CSS pixels.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+struct Platform {
+    left: f64,
+    right: f64,
+    top: f64,
+}
+
+/// Screen rectangle in physical pixels.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+fn subtract_span(spans: &[(i32, i32)], cut_left: i32, cut_right: i32) -> Vec<(i32, i32)> {
+    let mut out = Vec::with_capacity(spans.len() + 1);
+    for &(l, r) in spans {
+        if cut_right <= l || cut_left >= r {
+            out.push((l, r));
+            continue;
+        }
+        if l < cut_left {
+            out.push((l, cut_left));
+        }
+        if cut_right < r {
+            out.push((cut_right, r));
+        }
+    }
+    out
+}
+
+/// Visible parts `(left, right, top)` of the top edges of standable windows.
+/// `windows` is in z-order, front first; the flag marks windows pets may stand on
+/// (the others only hide edges behind them).
+fn visible_edges(windows: &[(Rect, bool)]) -> Vec<(i32, i32, i32)> {
+    let mut edges = Vec::new();
+    for (i, &(rect, standable)) in windows.iter().enumerate() {
+        if !standable {
+            continue;
+        }
+        let mut spans = vec![(rect.left, rect.right)];
+        for &(front, _) in &windows[..i] {
+            if front.top <= rect.top && rect.top < front.bottom {
+                spans = subtract_span(&spans, front.left, front.right);
+                if spans.is_empty() {
+                    break;
+                }
+            }
+        }
+        edges.extend(spans.into_iter().map(|(l, r)| (l, r, rect.top)));
+    }
+    edges
+}
+
+/// Clips edges to the overlay (`origin`/`size` physical) and converts them to its CSS pixels.
+fn to_platforms(
+    edges: &[(i32, i32, i32)],
+    origin: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> Vec<Platform> {
+    let (width, height) = (size.width as f64 / scale, size.height as f64 / scale);
+    let to_css = |v: i32, o: i32| ((v - o) as f64 / scale).round();
+    edges
+        .iter()
+        .filter_map(|&(l, r, top)| {
+            let top = to_css(top, origin.y);
+            let left = to_css(l, origin.x).max(0.0);
+            let right = to_css(r, origin.x).min(width);
+            (top >= PLATFORM_MIN_TOP_GAP && top < height && right - left >= PLATFORM_MIN_WIDTH)
+                .then_some(Platform { left, right, top })
+        })
+        .collect()
+}
+
+/// Top-level windows in z-order (front first), see `visible_edges`.
+#[cfg(windows)]
+fn list_windows() -> Vec<(Rect, bool)> {
+    use std::ffi::c_void;
+    use windows_sys::{
+        Win32::{
+            Foundation::{HWND, LPARAM, RECT},
+            Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+            UI::WindowsAndMessaging::{
+                EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowTextLengthW,
+                GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, WS_EX_TOOLWINDOW,
+                WS_EX_TRANSPARENT,
+            },
+        },
+        core::BOOL,
+    };
+
+    unsafe fn inspect(hwnd: HWND) -> Option<(Rect, bool)> {
+        unsafe {
+            if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+                return None;
+            }
+            let mut cloaked: u32 = 0;
+            let ok = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED as _,
+                &mut cloaked as *mut u32 as *mut c_void,
+                size_of::<u32>() as u32,
+            );
+            if ok == 0 && cloaked != 0 {
+                return None;
+            }
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            // Lớp phủ xuyên chuột (kể cả overlay của app này) không che gì cả.
+            if pid == std::process::id() || ex_style & WS_EX_TRANSPARENT != 0 {
+                return None;
+            }
+            // Bounds không gồm viền bóng vô hình.
+            let mut r: RECT = std::mem::zeroed();
+            let ok = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS as _,
+                &mut r as *mut RECT as *mut c_void,
+                size_of::<RECT>() as u32,
+            );
+            if ok != 0 || r.right - r.left < WINDOW_MIN_SIZE || r.bottom - r.top < WINDOW_MIN_SIZE {
+                return None;
+            }
+            let standable = IsZoomed(hwnd) == 0
+                && ex_style & WS_EX_TOOLWINDOW == 0
+                && GetWindowTextLengthW(hwnd) > 0;
+            let rect = Rect {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+            };
+            Some((rect, standable))
+        }
+    }
+
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        unsafe {
+            let out = &mut *(lparam as *mut Vec<(Rect, bool)>);
+            out.extend(inspect(hwnd));
+        }
+        1
+    }
+
+    let mut out: Vec<(Rect, bool)> = Vec::new();
+    unsafe { EnumWindows(Some(collect), &mut out as *mut _ as LPARAM) };
+    out
+}
+
+#[cfg(not(windows))]
+fn list_windows() -> Vec<(Rect, bool)> {
+    Vec::new()
+}
+
+/// Sends the visible top edges of other apps' windows to the overlay as "platforms"
+/// pets can stand on, only when they change.
+fn spawn_platform_tracker(app: AppHandle) {
+    thread::spawn(move || {
+        let mut last: Option<Vec<Platform>> = None;
+        let mut geometry = None;
+        let mut ticks: u32 = 0;
+        loop {
+            thread::sleep(PLATFORM_POLL_INTERVAL);
+            let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
+                break;
+            };
+            if ticks.is_multiple_of(PLATFORM_GEOMETRY_TICKS) || geometry.is_none() {
+                geometry = match (
+                    window.inner_position(),
+                    window.inner_size(),
+                    window.scale_factor(),
+                ) {
+                    (Ok(pos), Ok(size), Ok(scale)) => Some((pos, size, scale)),
+                    _ => None,
+                };
+            }
+            let reemit = ticks.is_multiple_of(PLATFORM_REEMIT_TICKS);
+            ticks = ticks.wrapping_add(1);
+            let Some((origin, size, scale)) = geometry else {
+                continue;
+            };
+            let platforms = to_platforms(&visible_edges(&list_windows()), origin, size, scale);
+            if reemit || last.as_ref() != Some(&platforms) {
+                let _ = window.emit("platforms", &platforms);
+                last = Some(platforms);
+            }
+        }
+    });
+}
+
 /// Focuses the settings window, creating it on demand. It is destroyed when closed,
 /// so its preview animations don't run for the whole lifetime of the app.
 fn show_settings(app: &AppHandle) {
@@ -162,8 +366,77 @@ pub fn run() {
 
             setup_tray(app.handle())?;
             spawn_cursor_tracker(app.handle().clone());
+            spawn_platform_tracker(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn subtract_span_cuts_middle_and_edges() {
+        assert_eq!(subtract_span(&[(0, 100)], 40, 60), vec![(0, 40), (60, 100)]);
+        assert_eq!(subtract_span(&[(0, 100)], -10, 30), vec![(30, 100)]);
+        assert_eq!(subtract_span(&[(0, 100)], 100, 200), vec![(0, 100)]);
+        assert!(subtract_span(&[(0, 100)], 0, 100).is_empty());
+    }
+
+    #[test]
+    fn edges_hidden_by_front_windows() {
+        let windows = [
+            (rect(50, 100, 150, 300), false),
+            (rect(0, 200, 400, 500), true),
+            (rect(0, 50, 400, 90), true),
+            (rect(300, 20, 500, 400), true),
+            (rect(320, 100, 480, 300), true),
+        ];
+        assert_eq!(
+            visible_edges(&windows),
+            vec![(0, 50, 200), (150, 400, 200), (0, 400, 50), (300, 500, 20)]
+        );
+    }
+
+    #[test]
+    fn platforms_in_overlay_css_pixels() {
+        let edges = [
+            (100, 900, 300),
+            (-200, 100, 600),
+            (0, 400, 80),
+            (0, 400, 2000),
+        ];
+        let platforms = to_platforms(
+            &edges,
+            PhysicalPosition::new(0, 40),
+            PhysicalSize::new(1600, 1200),
+            2.0,
+        );
+        assert_eq!(
+            platforms,
+            vec![
+                Platform {
+                    left: 50.0,
+                    right: 450.0,
+                    top: 130.0
+                },
+                Platform {
+                    left: 0.0,
+                    right: 50.0,
+                    top: 280.0
+                },
+            ]
+        );
+    }
 }

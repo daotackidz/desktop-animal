@@ -1,22 +1,22 @@
-import type { Animation, AnimationName, Frame, PetSpriteSet } from "./types";
+import type { Animation, AnyAnimationName, Frame, PetSpriteSet } from "./types";
 
 /** Plays named animations of a sprite set, advancing by elapsed time. */
 export class Animator {
-  private current: AnimationName = "idle";
+  private current: AnyAnimationName = "idle";
   private time = 0;
 
   constructor(private readonly sprites: PetSpriteSet) {}
 
-  get name(): AnimationName {
+  get name(): AnyAnimationName {
     return this.current;
   }
 
   private get anim(): Animation {
-    return this.sprites.animations[this.current];
+    return this.sprites.animations[this.current] ?? this.sprites.animations.idle;
   }
 
   /** Switch animation; restarts only when the name changes (or `restart` is set). */
-  play(name: AnimationName, restart = false): void {
+  play(name: AnyAnimationName, restart = false): void {
     if (name === this.current && !restart) return;
     this.current = name;
     this.time = 0;

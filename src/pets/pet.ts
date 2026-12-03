@@ -1,28 +1,45 @@
 import type { PetConfig } from "../config";
 import type { Point, Rect } from "../core/clickThrough";
+import { floorBelow } from "../core/platforms";
 import type { Stage } from "../core/stage";
 import type { Effects } from "../effects/effects";
 import { Animator } from "../sprites/animator";
 import { SPRITE_SETS } from "../sprites/registry";
 import { frameBounds, spriteCache } from "../sprites/spriteCache";
-import type { AnimationName, PetSpriteSet } from "../sprites/types";
+import type { AnyAnimationName, PetSpriteSet } from "../sprites/types";
 
-export type PetState = "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase";
+export type PetState =
+  | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
+  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly";
 /** States the random behavior loop can pick from. */
-type AutoState = "idle" | "walk" | "run" | "sit" | "sleep";
+type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly";
 
 const GRAVITY = 2200; // px/s^2
 const BOUNCE_MIN_SPEED = 450; // landing faster than this bounces
 const BOUNCE_DAMPING = 0.32;
-const WALK_SPEED = 40; // px/s at scale 3, speed 1
+const WALK_SPEED = 40; // px/s for a 72px-tall pet at speed 1
 const RUN_SPEED = 135;
+const FLY_SPEED = 110;
+const FLY_DESCEND = 90;
+const FLY_WAVE_FREQ = 4; // rad/s
 const MAX_THROW_SPEED = 2600;
 const HAPPY_DURATION = 2.2;
 const CHASE_DURATION = 15;
 const CHASE_RUN_DISTANCE = 140; // farther than this from the cursor: run
 const CHASE_STOP_DISTANCE = 14; // closer than this: sit and wait
+const SQUASH_MAX = 0.18;
+const SQUASH_FULL_SPEED = 2000; // tốc độ chạm đất cho biên độ bẹp tối đa
+const SQUASH_TIME = 0.15;
+const STRETCH_MAX = 0.06;
+const SQUASH_STEP = 0.02; // lượng tử hóa để renderKey không đổi vô ích
+const DIZZY_SPEED = 1900; // chạm đất nhanh hơn thế (rơi từ ~800px hoặc bị ném mạnh) thì choáng
+const DIZZY_DURATION = 2.5;
+const STAR_PERIOD = 0.5;
+const TUMBLE_SPEED = 900; // ném nhanh hơn thế thì cuộn tròn lộn vòng
+const STEP_UP = 16; // mặt đỡ nhích lên trong khoảng này thì pet được nâng theo
+const EDGE_TURN_CHANCE = 0.4; // tới mép cửa sổ: quay đầu thay vì bước xuống
 
-const ANIMATION: Record<PetState, AnimationName> = {
+const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
   walk: "walk",
   run: "run",
@@ -32,24 +49,40 @@ const ANIMATION: Record<PetState, AnimationName> = {
   drag: "drag",
   happy: "sit",
   chase: "walk",
+  lie: "lie",
+  eat: "eat",
+  play: "play",
+  stretch: "stretch",
+  dizzy: "dizzy",
+  fly: "fly",
 };
 
-/** [min, max] seconds a state lasts before choosing the next one. */
+/** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
 const DURATION: Record<AutoState, [number, number]> = {
   idle: [1.5, 4],
   walk: [3, 8],
   run: [1, 2.5],
   sit: [3, 8],
   sleep: [8, 20],
+  lie: [8, 20],
+  eat: [3, 6],
+  play: [3, 6],
+  fly: [3, 6],
 };
 
-/** Weighted next-state table; the behavior "personality" of every pet. */
-const NEXT: Record<AutoState | "happy" | "chase", [AutoState, number][]> = {
-  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18]],
-  walk: [["idle", 45], ["sit", 20], ["run", 15], ["walk", 20]],
+/** Weighted next-state table; the behavior "personality" of every pet. States without an animation are skipped. */
+const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = {
+  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18], ["eat", 6], ["play", 6], ["fly", 10]],
+  walk: [["idle", 45], ["sit", 20], ["run", 15], ["walk", 20], ["fly", 8]],
   run: [["idle", 55], ["walk", 45]],
-  sit: [["sleep", 35], ["idle", 45], ["walk", 20]],
+  sit: [["sleep", 35], ["idle", 45], ["walk", 20], ["eat", 8]],
   sleep: [["sit", 50], ["idle", 50]],
+  lie: [["sit", 50], ["idle", 50]],
+  eat: [["idle", 50], ["sit", 30], ["walk", 20]],
+  play: [["idle", 40], ["run", 30], ["walk", 30]],
+  fly: [["idle", 60], ["sit", 25], ["walk", 15]],
+  stretch: [["idle", 40], ["walk", 45], ["sit", 15]],
+  dizzy: [["sit", 60], ["idle", 40]],
   happy: [["idle", 50], ["walk", 35], ["run", 15]],
   chase: [["sit", 60], ["idle", 40]],
 };
@@ -78,6 +111,16 @@ export class Pet {
   private stateDuration = 0;
   private effectTimer = 0;
   private grab: Point = { x: 0, y: 0 };
+  private squashAmp = 0;
+  private squashTime = Infinity;
+  /** >0: bẹp ngang, <0: giãn dọc; scaleY = 1 - squash, scaleX = 1 / scaleY. */
+  private squash = 0;
+  /** Cú rơi lúc mới xuất hiện (từ mép trên màn hình) không làm choáng. */
+  private spawning = true;
+  private dizzyPending = false;
+  private flyBaseY = 0;
+  private flyHeight = 0;
+  private flyWave = 0;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -108,18 +151,26 @@ export class Pet {
   /** Apply edited settings without resetting position or behavior. */
   applyConfig(config: PetConfig): void {
     const oldHeight = this.height;
-    if (config.kind !== this.config.kind) {
+    const kindChanged = config.kind !== this.config.kind;
+    this.config = config;
+    if (kindChanged) {
       this.sprites = SPRITE_SETS[config.kind];
       this.animator = new Animator(this.sprites);
-      this.animator.play(ANIMATION[this.state]);
+      if (this.has(this.state)) this.animator.play(ANIMATION[this.state]);
+      else this.enter("fall");
     }
-    this.config = config;
     // keep the feet where they were when the size changes
     this.y += oldHeight - this.height;
+    this.flyBaseY += oldHeight - this.height;
+  }
+
+  /** Core states always; optional ones only when the sprite set has the animation. */
+  private has(state: PetState): boolean {
+    return this.sprites.animations[ANIMATION[state]] !== undefined;
   }
 
   private enter(state: PetState): void {
-    if ((state === "walk" || state === "run") && Math.random() < 0.35) {
+    if ((state === "walk" || state === "run" || state === "fly") && Math.random() < 0.35) {
       // occasionally change direction (walls also turn pets around in update)
       this.facing = this.facing === 1 ? -1 : 1;
     }
@@ -129,21 +180,42 @@ export class Pet {
     this.stateDuration =
       state === "happy" ? HAPPY_DURATION
       : state === "chase" ? CHASE_DURATION
+      : state === "dizzy" ? DIZZY_DURATION
+      : state === "stretch" ? this.animLength("stretch")
       : state === "fall" || state === "drag" ? Infinity
       : rand(...DURATION[state]);
+    if (state === "fly") {
+      this.flyBaseY = this.y;
+      this.flyHeight = rand(1, 2.5) * this.height;
+      this.flyWave = Math.random() < 0.5 ? 0 : rand(0.15, 0.35) * this.height;
+    }
     this.animator.play(ANIMATION[state]);
+  }
+
+  private animLength(name: AnyAnimationName): number {
+    const a = this.sprites.animations[name];
+    return a ? a.frames.length / a.fps : 0;
+  }
+
+  private nextState(): PetState {
+    if ((this.state === "sleep" || this.state === "lie") && this.has("stretch")) return "stretch";
+    const from = this.state as keyof typeof NEXT;
+    const next = pickWeighted(NEXT[from].filter(([s]) => this.has(s)));
+    return next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
   }
 
   // ---- interaction -------------------------------------------------------
 
   get busy(): boolean {
-    return this.state === "drag" || this.state === "fall";
+    return this.state === "drag" || this.state === "fall" || this.state === "fly";
   }
 
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
   startDrag(p: Point): void {
     this.enter("drag");
     this.vx = this.vy = 0;
+    this.squashAmp = 0;
+    this.spawning = this.dizzyPending = false;
     const top = frameBounds(this.sprites.animations.drag.frames[0]).y;
     this.grab = { x: this.width / 2, y: (top + 1) * this.scale };
     this.dragTo(p);
@@ -154,12 +226,13 @@ export class Pet {
     this.y = p.y - this.grab.y;
   }
 
-  /** Let go; the pet keeps the throw velocity and falls. */
+  /** Let go; the pet keeps the throw velocity and falls (curled up and tumbling when thrown hard). */
   endDrag(velocity: Point): void {
     this.vx = clamp(velocity.x, -MAX_THROW_SPEED, MAX_THROW_SPEED);
     this.vy = clamp(velocity.y, -MAX_THROW_SPEED, MAX_THROW_SPEED);
     if (Math.abs(this.vx) > 30) this.facing = this.vx > 0 ? 1 : -1;
     this.enter("fall");
+    if (Math.hypot(this.vx, this.vy) > TUMBLE_SPEED && this.sprites.animations.tumble) this.animator.play("tumble");
   }
 
   /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
@@ -198,82 +271,136 @@ export class Pet {
 
   // ---- simulation --------------------------------------------------------
 
+  /** Relative to a 24px sprite at scale 3, so bigger sprites move proportionally faster. */
+  private get sizeFactor(): number {
+    return (this.height / 72) * this.config.speed;
+  }
+
   private moveSpeed(running: boolean): number {
-    return (running ? RUN_SPEED : WALK_SPEED) * this.config.speed * (this.scale / 3);
+    return (running ? RUN_SPEED : WALK_SPEED) * this.sizeFactor;
+  }
+
+  /** Top-left y that puts the feet on the surface under `centerX` (surfaces up to `stepUp` above the feet count). */
+  private groundAt(centerX: number, stage: Stage, stepUp: number): number {
+    return floorBelow(centerX, this.y + this.height - stepUp, stage.height) - this.height;
   }
 
   update(dt: number, stage: Stage, effects: Effects, cursor: Point | null): void {
     this.animator.update(dt);
     this.stateTime += dt;
+    this.updateSquash(dt);
     if (this.state === "drag") return;
 
-    const ground = stage.height - this.height;
     const maxX = Math.max(0, stage.width - this.width);
-    const feetX = this.x + this.width / 2;
+    if (this.state === "fall") return this.updateFall(dt, stage, effects, maxX);
+    if (this.state === "fly") return this.updateFly(dt, stage, effects, maxX);
 
-    if (this.state === "fall") {
-      this.vy += GRAVITY * dt;
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
-      if (this.x < 0 || this.x > maxX) {
-        this.x = clamp(this.x, 0, maxX);
-        this.vx = -this.vx * 0.5;
-      }
-      if (this.y >= ground) {
-        this.y = ground;
-        if (this.vy > BOUNCE_MIN_SPEED) {
-          effects.dust(feetX, stage.height, 6);
-          this.vy = -this.vy * BOUNCE_DAMPING;
-          this.vx *= 0.6;
-        } else {
-          effects.dust(feetX, stage.height, 3);
-          this.vx = this.vy = 0;
-          this.enter("idle");
-        }
-      }
-      return;
-    }
-
-    // Grounded. If the floor moved away (resize, taskbar change), start falling.
+    // Grounded. If the surface moved away (window moved/closed, resize), start falling.
+    const ground = this.groundAt(this.centerX, stage, STEP_UP);
     if (this.y < ground - 2) {
       this.enter("fall");
       return;
     }
     this.y = ground;
+    const floorY = this.y + this.height;
 
     if (this.state === "walk" || this.state === "run") {
-      this.x += this.facing * this.moveSpeed(this.state === "run") * dt;
-      if (this.x <= 0 || this.x >= maxX) {
-        this.x = clamp(this.x, 0, maxX);
-        this.facing = this.x <= 0 ? 1 : -1;
+      let x = this.x + this.facing * this.moveSpeed(this.state === "run") * dt;
+      if (x <= 0 || x >= maxX) {
+        x = clamp(x, 0, maxX);
+        this.facing = x <= 0 ? 1 : -1;
+      } else if (this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2 && Math.random() < EDGE_TURN_CHANCE) {
+        // tới mép: một lần tung xúc xắc, không quay đầu thì frame sau bước hụt và rơi
+        x = this.x;
+        this.facing = this.facing === 1 ? -1 : 1;
       }
-      if (this.state === "run") this.runDust(dt, effects, feetX, stage);
+      this.x = x;
+      if (this.state === "run") this.runDust(dt, effects, floorY);
     } else if (this.state === "chase") {
-      this.updateChase(dt, effects, cursor, feetX, stage, maxX);
+      this.updateChase(dt, effects, cursor, floorY, maxX);
     } else if (this.state === "happy") {
       if (this.stateTime < 1 && (this.effectTimer -= dt) <= 0) {
         this.effectTimer = 0.3;
         this.emitHeart(effects);
       }
-    } else if (this.state === "sleep" && (this.effectTimer -= dt) <= 0) {
+    } else if ((this.state === "sleep" || this.state === "lie") && (this.effectTimer -= dt) <= 0) {
       this.effectTimer = 1.6;
       const b = this.visibleBounds;
       effects.zzz(this.facing === 1 ? b.x + b.width * 0.8 : b.x + b.width * 0.2, b.y, this.scale);
+    } else if (this.state === "dizzy" && (this.effectTimer -= dt) <= 0) {
+      this.effectTimer = STAR_PERIOD;
+      const b = this.visibleBounds;
+      // sống lâu hơn chu kỳ một chút để các đợt sao nối nhau liền mạch
+      effects.stars(b.x + b.width / 2, b.y + 2 * this.scale, b.width * 0.35, this.scale, STAR_PERIOD + 0.1, this.stateTime);
     }
 
-    if (this.stateTime >= this.stateDuration) {
-      this.enter(pickWeighted(NEXT[this.state as keyof typeof NEXT]));
+    if (this.stateTime >= this.stateDuration) this.enter(this.nextState());
+  }
+
+  private updateFall(dt: number, stage: Stage, effects: Effects, maxX: number): void {
+    const prevFeet = this.y + this.height;
+    this.vy += GRAVITY * dt;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    if (this.x < 0 || this.x > maxX) {
+      this.x = clamp(this.x, 0, maxX);
+      this.vx = -this.vx * 0.5;
+    }
+    // chỉ xét mặt đỡ nằm dưới chân ở frame trước, để rơi nhanh không xuyên qua mép cửa sổ
+    const floor = floorBelow(this.centerX, prevFeet, stage.height);
+    if (this.vy < 0 || this.y + this.height < floor) return;
+    this.y = floor - this.height;
+    this.squashAmp = Math.min(SQUASH_MAX, (this.vy / SQUASH_FULL_SPEED) * SQUASH_MAX);
+    this.squashTime = 0;
+    this.updateSquash(0);
+    if (this.vy > DIZZY_SPEED && !this.spawning) this.dizzyPending = true;
+    if (this.vy > BOUNCE_MIN_SPEED) {
+      effects.dust(this.centerX, floor, 6);
+      this.vy = -this.vy * BOUNCE_DAMPING;
+      this.vx *= 0.6;
+    } else {
+      effects.dust(this.centerX, floor, 3);
+      this.vx = this.vy = 0;
+      const dizzy = this.dizzyPending && this.has("dizzy");
+      this.spawning = this.dizzyPending = false;
+      this.enter(dizzy ? "dizzy" : "idle");
     }
   }
 
-  private runDust(dt: number, effects: Effects, feetX: number, stage: Stage): void {
+  /** Arc (optionally wavy) across the screen without gravity, then glide down onto the first surface below. */
+  private updateFly(dt: number, stage: Stage, effects: Effects, maxX: number): void {
+    const prevFeet = this.y + this.height;
+    this.x += this.facing * FLY_SPEED * this.sizeFactor * dt;
+    if (this.x <= 0 || this.x >= maxX) {
+      this.x = clamp(this.x, 0, maxX);
+      this.facing = this.x <= 0 ? 1 : -1;
+    }
+    const t = this.stateTime;
+    if (t < this.stateDuration) {
+      const env = Math.sin((Math.PI * t) / this.stateDuration);
+      const alt = env * (this.flyHeight + this.flyWave * Math.sin(t * FLY_WAVE_FREQ));
+      this.y = Math.max(0, this.flyBaseY - alt);
+    } else {
+      this.y += FLY_DESCEND * this.sizeFactor * dt;
+    }
+    // nửa đầu chuyến bay không đáp, kẻo vừa cất cánh đã đậu lại chỗ cũ
+    const feet = this.y + this.height;
+    if (feet <= prevFeet || t < this.stateDuration / 2) return;
+    const floor = floorBelow(this.centerX, prevFeet, stage.height);
+    if (feet < floor) return;
+    this.y = floor - this.height;
+    effects.dust(this.centerX, floor, 2);
+    this.enter(this.nextState());
+  }
+
+  private runDust(dt: number, effects: Effects, floorY: number): void {
     if ((this.effectTimer -= dt) > 0) return;
     this.effectTimer = 0.12;
-    effects.dust(feetX - this.facing * this.width * 0.3, stage.height, 1, this.facing);
+    effects.dust(this.centerX - this.facing * this.width * 0.3, floorY, 1, this.facing);
   }
 
-  private updateChase(dt: number, effects: Effects, cursor: Point | null, feetX: number, stage: Stage, maxX: number): void {
-    const dx = cursor ? cursor.x - feetX : 0;
+  private updateChase(dt: number, effects: Effects, cursor: Point | null, floorY: number, maxX: number): void {
+    const dx = cursor ? cursor.x - this.centerX : 0;
     const dist = Math.abs(dx);
     if (dist < CHASE_STOP_DISTANCE) {
       this.animator.play("sit");
@@ -284,21 +411,30 @@ export class Pet {
     this.animator.play(running ? "run" : "walk");
     const step = Math.min(dist, this.moveSpeed(running) * dt);
     this.x = clamp(this.x + this.facing * step, 0, maxX);
-    if (running) this.runDust(dt, effects, feetX, stage);
+    if (running) this.runDust(dt, effects, floorY);
+  }
+
+  private updateSquash(dt: number): void {
+    this.squashTime += dt;
+    const p = this.squashTime / SQUASH_TIME;
+    let s = p < 1 ? this.squashAmp * (1 - p) * (1 - p) : 0;
+    if (p >= 1 && this.state === "fall") {
+      s = -Math.min(STRETCH_MAX, (Math.abs(this.vy) / SQUASH_FULL_SPEED) * STRETCH_MAX);
+    }
+    this.squash = Math.round(s / SQUASH_STEP) * SQUASH_STEP;
   }
 
   draw(stage: Stage): void {
     const { ctx } = stage;
     const img = spriteCache.get(this.animator.frame, this.config.colors);
-    const x = Math.round(this.x);
-    const y = Math.round(this.y);
+    const r = this.drawRect;
     if (this.facing === 1) {
-      ctx.drawImage(img, x, y, this.width, this.height);
+      ctx.drawImage(img, r.x, r.y, r.width, r.height);
     } else {
       ctx.save();
-      ctx.translate(x + this.width, y);
+      ctx.translate(r.x + r.width, r.y);
       ctx.scale(-1, 1);
-      ctx.drawImage(img, 0, 0, this.width, this.height);
+      ctx.drawImage(img, 0, 0, r.width, r.height);
       ctx.restore();
     }
   }
@@ -306,12 +442,19 @@ export class Pet {
   /** Changes whenever the pet would look different on screen. */
   get renderKey(): string {
     const { body, accent } = this.config.colors;
-    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${Math.round(this.x)}|${Math.round(this.y)}|${this.facing}|${this.scale}|${body}|${accent}`;
+    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${Math.round(this.x)}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
   }
 
   /** Screen area the sprite image is drawn into. */
   get drawRect(): Rect {
-    return { x: Math.round(this.x), y: Math.round(this.y), width: this.width, height: this.height };
+    const x = Math.round(this.x);
+    const y = Math.round(this.y);
+    if (this.squash === 0) return { x, y, width: this.width, height: this.height };
+    // neo ở đáy giữa sprite; làm tròn ra ngoài để dirty-rect phủ hết vùng vẽ
+    const sy = 1 - this.squash;
+    const width = Math.ceil(this.width / sy);
+    const height = Math.round(this.height * sy);
+    return { x: Math.floor(x + (this.width - width) / 2), y: y + this.height - height, width, height };
   }
 
   /** Screen-space box around the visible pixels of the current frame (mirrored when facing left). */

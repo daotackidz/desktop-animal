@@ -13,7 +13,7 @@ export interface PetConfig {
   kind: PetKind;
   name: string;
   colors: PetColors;
-  /** Screen pixels per sprite pixel, 2..6. */
+  /** Screen pixels per sprite pixel, 1..4. */
   scale: number;
   /** Speed multiplier, 0.5..2. */
   speed: number;
@@ -24,7 +24,7 @@ export interface AppConfig {
 }
 
 export const LIMITS = {
-  scale: { min: 2, max: 6, default: 3 },
+  scale: { min: 1, max: 4, default: 2 },
   speed: { min: 0.5, max: 2, default: 1 },
   maxPets: 12,
 } as const;

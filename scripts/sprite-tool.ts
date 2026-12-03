@@ -1,14 +1,39 @@
 // Validates sprite sets and renders preview sheets (PNG) without any dependencies.
 // Usage: node scripts/sprite-tool.ts [kind...]   -> writes previews/<kind>.png
 //        node scripts/sprite-tool.ts --icon [kind] -> writes previews/icon.png (1024², for `tauri icon`)
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { buildPalette, hexToRgb } from "../src/sprites/palette.ts";
-import { ANIMATION_NAMES, ROLES, type PetSpriteSet } from "../src/sprites/types.ts";
+import { ANIMATION_NAMES, OPTIONAL_ANIMATION_NAMES, ROLES, type AnyAnimationName, type PetSpriteSet } from "../src/sprites/types.ts";
 
-const KINDS = ["cat", "dog", "bird", "rabbit", "hamster", "dragon"];
-const SCALE = 6;
+const KINDS = readdirSync("src/sprites/pets").filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
 const GAP = 2; // sprite pixels between frames
+const LABEL_W = 96; // screen pixels reserved for row labels
+
+/** Required animations plus the optional ones this set provides, in display order. */
+function animNames(set: PetSpriteSet): AnyAnimationName[] {
+  return [...ANIMATION_NAMES, ...OPTIONAL_ANIMATION_NAMES.filter((n) => set.animations[n])];
+}
+
+// 3x5 pixel font (a-z) for row labels.
+const FONT: Record<string, string> = Object.fromEntries(
+  "a.#.#.#####.##.#|b##.#.###.#.###.|c.###..#..#...##|d##.#.##.##.###.|e####..##.#..###|f####..##.#..#..|g.###..#.##.#.##|h#.##.#####.##.#|i###.#..#..#.###|j..#..#..##.#.#.|k#.##.###.#.##.#|l#..#..#..#..###|m#.########.##.#|n##.#.##.##.##.#|o.#.#.##.##.#.#.|p##.#.###.#..#..|q.#.#.##.###..##|r##.#.###.#.##.#|s.###...#...###.|t###.#..#..#..#.|u#.##.##.##.####|v#.##.##.##.#.#.|w#.##.########.#|x#.##.#.#.#.##.#|y#.##.#.#..#..#.|z###..#.#.#..###"
+    .split("|")
+    .map((g) => [g[0], g.slice(1)]),
+);
+
+function drawLabel(px: Uint8Array, W: number, text: string, x0: number, y0: number, k = 3): void {
+  [...text].forEach((ch, i) => {
+    const g = FONT[ch];
+    if (!g) return;
+    for (let r = 0; r < 5; r++)
+      for (let c = 0; c < 3; c++) {
+        if (g[r * 3 + c] !== "#") continue;
+        for (let dy = 0; dy < k; dy++)
+          for (let dx = 0; dx < k; dx++) px.set([40, 40, 60, 255], ((y0 + r * k + dy) * W + x0 + (i * 4 + c) * k + dx) * 4);
+      }
+  });
+}
 
 function crc32(buf: Uint8Array): number {
   let c = ~0;
@@ -49,7 +74,7 @@ function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
 
 function validate(set: PetSpriteSet): string[] {
   const errors: string[] = [];
-  for (const name of ANIMATION_NAMES) {
+  for (const name of animNames(set)) {
     const anim = set.animations[name];
     if (!anim) {
       errors.push(`missing animation "${name}"`);
@@ -72,12 +97,14 @@ function validate(set: PetSpriteSet): string[] {
 /** One row per animation, frames left to right; right half uses alternate colors to verify recoloring. */
 function renderSheet(set: PetSpriteSet): Buffer {
   const variants = [set.defaultColors, { body: "#5b8def", accent: "#ffd166" }];
-  const maxFrames = Math.max(...ANIMATION_NAMES.map((n) => set.animations[n].frames.length));
+  const names = animNames(set);
+  const SCALE = Math.max(2, Math.round(144 / set.height));
+  const maxFrames = Math.max(...names.map((n) => set.animations[n]!.frames.length));
   const cellW = set.width + GAP;
   const cellH = set.height + GAP;
   const sheetCols = maxFrames * variants.length + 1;
-  const W = (sheetCols * cellW + GAP) * SCALE;
-  const H = (ANIMATION_NAMES.length * cellH + GAP) * SCALE;
+  const W = (sheetCols * cellW + GAP) * SCALE + LABEL_W;
+  const H = (names.length * cellH + GAP) * SCALE;
   const px = new Uint8Array(W * H * 4);
   // checkerboard background to make transparency visible
   for (let y = 0; y < H; y++)
@@ -88,8 +115,9 @@ function renderSheet(set: PetSpriteSet): Buffer {
   variants.forEach((colors, vi) => {
     const pal = buildPalette(colors);
     const rgb: Record<string, number[]> = Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, hexToRgb(v)]));
-    ANIMATION_NAMES.forEach((name, ai) => {
-      set.animations[name].frames.forEach((frame, fi) => {
+    names.forEach((name, ai) => {
+      if (vi === 0) drawLabel(px, W, name, 6, (GAP + ai * cellH) * SCALE + 6);
+      set.animations[name]!.frames.forEach((frame, fi) => {
         const ox = GAP + (vi * (maxFrames + 1) + fi) * cellW;
         const oy = GAP + ai * cellH;
         frame.forEach((row, ry) =>
@@ -97,7 +125,7 @@ function renderSheet(set: PetSpriteSet): Buffer {
             if (ch === "." || !rgb[ch]) return;
             for (let dy = 0; dy < SCALE; dy++)
               for (let dx = 0; dx < SCALE; dx++) {
-                const X = (ox + rx) * SCALE + dx;
+                const X = (ox + rx) * SCALE + dx + LABEL_W;
                 const Y = (oy + ry) * SCALE + dy;
                 px.set([...rgb[ch], 255], (Y * W + X) * 4);
               }
@@ -167,6 +195,6 @@ for (const kind of kinds) {
     continue;
   }
   writeFileSync(`previews/${kind}.png`, renderSheet(set));
-  console.log(`✓ ${kind}: ok -> previews/${kind}.png (rows: ${ANIMATION_NAMES.join(", ")})`);
+  console.log(`✓ ${kind}: ok -> previews/${kind}.png (rows: ${animNames(set).join(", ")})`);
 }
 process.exit(failed ? 1 : 0);

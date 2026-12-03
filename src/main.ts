@@ -1,5 +1,6 @@
 import { loadConfig, onConfigChanged } from "./config";
 import { ClickThroughController } from "./core/clickThrough";
+import { initPlatforms } from "./core/platforms";
 import { Stage } from "./core/stage";
 import { attachPetPointer } from "./pets/interaction";
 import { PetManager } from "./pets/petManager";
@@ -33,4 +34,5 @@ function frame(now: number) {
 }
 
 clickThrough.start().catch((err) => console.error(err));
+initPlatforms().catch((err) => console.error(err));
 requestAnimationFrame(frame);

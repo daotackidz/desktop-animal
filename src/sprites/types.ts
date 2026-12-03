@@ -25,6 +25,17 @@ export type Frame = readonly string[];
 export type AnimationName = "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag";
 export const ANIMATION_NAMES: readonly AnimationName[] = ["idle", "walk", "run", "sit", "sleep", "fall", "drag"];
 
+/**
+ * Optional animations; a pet only performs the matching behavior when its set has the animation.
+ *   lie     sleeping lying on its side        eat     snacking (food item drawn in the sprite)
+ *   play    playing with a toy                stretch stretch + yawn (non-looping)
+ *   dizzy   stars around head after a hard landing
+ *   tumble  curled ball spinning while thrown  fly     flying (bird, dragon)
+ */
+export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly";
+export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly"];
+export type AnyAnimationName = AnimationName | OptionalAnimationName;
+
 export interface Animation {
   frames: readonly Frame[];
   /** Frames per second. */
@@ -47,5 +58,5 @@ export interface PetSpriteSet {
   width: number;
   height: number;
   defaultColors: PetColors;
-  animations: Record<AnimationName, Animation>;
+  animations: Record<AnimationName, Animation> & Partial<Record<OptionalAnimationName, Animation>>;
 }
