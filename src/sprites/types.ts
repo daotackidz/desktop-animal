@@ -1,0 +1,51 @@
+/**
+ * Pixel-art sprite format.
+ *
+ * Each frame is an array of equal-length strings (rows). Every character is a
+ * palette *role*, not a color, so recoloring a pet is just rendering the same
+ * grid with a different palette (palette swap) — pixels stay crisp.
+ *
+ * Roles:
+ *   .  transparent
+ *   o  outline (dark)
+ *   b  body / main color          (user-selectable)
+ *   s  body shade                 (derived: darker body)
+ *   l  body light / highlight     (derived: lighter body)
+ *   a  accent / secondary color   (user-selectable: belly, spots, wings, mane...)
+ *   e  eye (dark)
+ *   w  white (eye shine, teeth, claws)
+ *   p  pink (nose, inner ear, tongue, cheeks)
+ *   y  yellow/orange (beak, bird feet, flames)
+ */
+export type Role = "o" | "b" | "s" | "l" | "a" | "e" | "w" | "p" | "y";
+export const ROLES: readonly Role[] = ["o", "b", "s", "l", "a", "e", "w", "p", "y"];
+
+export type Frame = readonly string[];
+
+export type AnimationName = "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag";
+export const ANIMATION_NAMES: readonly AnimationName[] = ["idle", "walk", "run", "sit", "sleep", "fall", "drag"];
+
+export interface Animation {
+  frames: readonly Frame[];
+  /** Frames per second. */
+  fps: number;
+  loop: boolean;
+}
+
+export type PetKind = "cat" | "dog" | "bird" | "rabbit" | "hamster" | "dragon";
+
+export interface PetColors {
+  body: string;
+  accent: string;
+}
+
+export interface PetSpriteSet {
+  kind: PetKind;
+  /** Display name (Vietnamese). */
+  name: string;
+  /** Grid size in sprite pixels; every frame must be exactly width x height. Sprites face RIGHT. */
+  width: number;
+  height: number;
+  defaultColors: PetColors;
+  animations: Record<AnimationName, Animation>;
+}

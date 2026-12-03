@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# sprite preview sheets (node scripts/sprite-tool.ts)
+previews/
