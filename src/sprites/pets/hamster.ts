@@ -458,6 +458,27 @@ function squatFrame(d: number, eyes: Eyes): Frame {
 }
 const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  sitFrame({ eyes: "blink", hdy: -1, br: 1 }),
+  sitFrame({ eyes: "blink", mouth: "open", ears: "back", hdy: 2 }),
+  sitFrame({ eyes: "blink", hdy: 1 }),
+];
+
+/** Rình mồi: thân hạ thấp, mông nhổm lắc, mắt mở to; bàn chân trước giữ sát đất. */
+const pounce = [0, 1].map((k) => {
+  const [farEar, body, nearEar] = blob({ b: [18 + k * 0.5, 25.5 - k * 0.5, 10, 7.5], h: [30, 28.5], tilt: 1, eyes: "wide", ears: "up" });
+  return compose(W, H, [
+    farEar,
+    foot(true, [15, 29], [14, FLOOR]),
+    foot(false, [12, 30], [11, FLOOR]),
+    body,
+    foot(true, [32, 33], [35, FLOOR]),
+    foot(false, [30, 34], [32, FLOOR]),
+    nearEar,
+  ]);
+});
+
 const hamster: PetSpriteSet = {
   kind: "hamster",
   name: "Hamster",
@@ -482,6 +503,8 @@ const hamster: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
+    pounce: { frames: pounce, fps: 6, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
   },
 };

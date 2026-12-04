@@ -94,6 +94,13 @@ const EVENT_MOOD: Partial<Record<PetEvent, MoodEvent>> = {
   sneeze: "sneeze",
   hiccup: "hiccup",
   dustbath: "dustbath",
+  slide: "slide",
+  wallow: "wallow",
+  swim: "swim",
+  ruminate: "ruminate",
+  crow: "crow",
+  call: "call",
+  worm: "worm",
 };
 const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   relieved: "relieved",
@@ -107,6 +114,11 @@ const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   sneeze: "sneeze",
   dustbath: "dustbath",
   perch: "perch",
+  slide: "slide",
+  wallow: "wallow",
+  swim: "swim",
+  ruminate: "ruminate",
+  worm: "worm",
   pat: "pat",
   eat: "eat",
   lostFood: "lostFood",
@@ -120,7 +132,7 @@ const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   chase: "chase",
 };
 /** Sự kiện pet tự gặp (không do người dùng): theo giãn cách toàn màn hình như câu tâm trạng. */
-const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss", "relieved", "disgust", "zoomies", "shake", "toy", "scratch", "roll", "drink", "dustbath", "perch"]);
+const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss", "relieved", "disgust", "zoomies", "shake", "toy", "scratch", "roll", "drink", "dustbath", "perch", "slide", "wallow", "swim", "ruminate", "worm"]);
 /** Câu là phản hồi chính của hành động: luôn hiện, không xét xác suất. */
 const ALWAYS = new Set<PetEvent>(["sneeze"]);
 /** Người dùng can thiệp: hủy hội thoại của con đó. */
@@ -284,6 +296,17 @@ export class SpeechDirector {
     if (mood) pet.mood.apply(mood, this.clock);
     this.refresh(pet);
     if (topic) this.eventLine(pet, topic, pet.state === "drag", force);
+  }
+
+  /** Có được kêu thành tiếng không: lời thoại bật và con này không bị tắt tiếng. */
+  canCall(pet: Pet): boolean {
+    return this.settings.talk && !this.isSilenced(pet);
+  }
+
+  /** Tiếng kêu đi kèm animation `call` (gáy, quạc, bò...): bong bóng ngay, tôn trọng tắt lời thoại. */
+  shout(pet: Pet, text: string | Lines): void {
+    if (!this.canCall(pet)) return;
+    this.queue(pet, typeof text === "string" ? text : pick(text[this.lang()]), "event");
   }
 
   /** Chào nhau hoặc kết thúc êm một tương tác. */

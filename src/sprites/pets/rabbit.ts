@@ -468,6 +468,13 @@ const squat = [
   hop({ squash: 2, t: 1, tail: 4, ears: "back", eyes: "lid" }),
 ];
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  upright({ eyes: "blink" }, { hdy: -1, br: 1 }),
+  upright({ eyes: "blink", mouth: "open", ears: "back" }, { hdy: 2 }),
+  upright({ eyes: "blink" }, { hdy: 1 }),
+];
+
 const rabbit: PetSpriteSet = {
   kind: "rabbit",
   name: "Thỏ",
@@ -493,6 +500,7 @@ const rabbit: PetSpriteSet = {
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
   },
 };
 export default rabbit;

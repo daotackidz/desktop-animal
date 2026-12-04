@@ -14,12 +14,13 @@ export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
   | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb"
   | "yawn" | "groom" | "dig" | "spin" | "approach" | "ride" | "potty" | "zoomies" | "shake"
-  | "roll" | "sneeze" | "hiccup" | "dustbath" | "circle" | "scratch" | "pounce";
+  | "roll" | "sneeze" | "hiccup" | "dustbath" | "circle" | "scratch" | "pounce" | "slide" | "ruminate" | "call" | "wallow";
 /** Việc pet vừa gặp, PetManager đọc mỗi frame để cập nhật tâm trạng và lời thoại. */
 export type PetEvent =
   | "pat" | "sulk" | "eat" | "lostFood" | "nibble" | "thrown" | "landed" | "dizzy" | "drag" | "dragSleeping"
   | "woken" | "wakeUp" | "summon" | "climb" | "chase" | "relieved" | "disgust" | "zoomies" | "shake"
-  | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "hic" | "dustbath" | "perch";
+  | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "hic" | "dustbath" | "perch"
+  | "slide" | "wallow" | "swim" | "ruminate" | "crow" | "call" | "worm";
 /** States the random behavior loop can pick from. */
 type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin" | "roll" | "sneeze" | "dustbath" | "pounce";
 
@@ -79,6 +80,23 @@ export const CIRCLERS: ReadonlySet<string> = new Set(["dog", "cat", "pig", "drag
 export const ROLLERS: ReadonlySet<string> = new Set(["dog", "cat", "pig", "buffalo"]); // Z4 lăn ngửa bụng (cơ hội ×2)
 export const DUSTERS: ReadonlySet<string> = new Set(["hamster", "rooster", "rabbit", "bird"]); // S6 tắm bụi
 export const POUNCERS: ReadonlySet<string> = new Set(["cat", "dog", "hamster"]); // Z5 vồ kẻ thù vô hình
+/** L7 trượt bụng, L3 gặm cỏ, L4 nhai lại, L1/L2 đắm bùn: loài mới thêm vào đây. */
+export const SLIDERS: ReadonlySet<string> = new Set(["penguin"]);
+export const RUMINANTS: ReadonlySet<string> = new Set(["buffalo", "cow"]);
+const WALLOW_ANIM: Record<string, AnyAnimationName> = { pig: "tumble", buffalo: "lie" };
+const SLIDE_SPEED = 220;
+const SLIDE_DIST: [number, number] = [150, 250];
+const SLIDE_CHANCE = 0.6; // phần số lần chạy của cánh cụt đổi thành trượt
+const SLIDE_THROWN = 300; // ném xuống đất nhanh hơn thế (ngang) thì trượt thay vì lăn
+const SLIDE_DUST = 0.1;
+const GRAZE_SPEED = 4 / 1.5; // px/s: vừa gặm vừa nhích tới trước
+const RUMINATE_TIME: [number, number] = [6, 12];
+const RUMINATE_AFTER_EAT = 0.6;
+const RUMINATE_SIT = 0.3; // phần số lần ngồi đổi thành nhai lại
+const RUMINATE_POSE_SIT = 0.4; // nhai lại: ngồi thay vì nằm
+const RUMINATE_BUBBLE = 4;
+const BOVINES: ReadonlySet<string> = new Set(["buffalo", "cow"]);
+const PECKERS: ReadonlySet<string> = new Set(["bird", "duck"]);
 const CIRCLE_CHANCE = 0.4;
 const CIRCLE_FLIPS = 3;
 const CIRCLE_FLIP_TIME = 0.25;
@@ -111,9 +129,9 @@ const MOOD_WEIGHTS: Partial<Record<MoodName, Partial<Record<AutoState, number>>>
   annoyed: { groom: 1.5, dustbath: 1.5 },
 };
 /** Dáng đứng trên mặt đỡ; đổi qua lại giữa chúng thì giữ nguyên tâm phần hình nhìn thấy. */
-const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig", "squat", "tumble"]);
+const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig", "squat", "tumble", "call", "slide", "sneeze", "pounce"]);
 /** Animation tùy chọn chưa vẽ thì dùng tạm animation này. */
-const FALLBACK: Partial<Record<AnyAnimationName, AnyAnimationName>> = { squat: "sit" };
+const FALLBACK: Partial<Record<AnyAnimationName, AnyAnimationName>> = { squat: "sit", sneeze: "sit", pounce: "sit", slide: "walk" };
 
 const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
@@ -143,12 +161,16 @@ const ANIMATION: Record<PetState, AnyAnimationName> = {
   zoomies: "run",
   shake: "idle",
   roll: "tumble",
-  sneeze: "sit",
+  sneeze: "sneeze",
   hiccup: "sit",
   dustbath: "lie",
   circle: "walk",
   scratch: "climb",
-  pounce: "sit",
+  pounce: "pounce",
+  slide: "slide",
+  ruminate: "lie",
+  call: "call",
+  wallow: "tumble",
 };
 
 /** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
@@ -205,10 +227,14 @@ const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = 
   circle: [["idle", 100]],
   scratch: [["idle", 100]],
   pounce: [["idle", 100]],
+  slide: [["idle", 100]],
+  ruminate: [["sit", 30], ["idle", 70]],
+  call: [["idle", 100]],
+  wallow: [["idle", 100]],
 };
 
 /** Vào state này thì báo sự kiện cho PetManager cập nhật tâm trạng và lời thoại. */
-const EVENT_STATES: ReadonlySet<PetState> = new Set<PetState>(["dizzy", "zoomies", "shake", "roll", "sneeze", "hiccup", "dustbath", "pounce"]);
+const EVENT_STATES: ReadonlySet<PetState> = new Set<PetState>(["dizzy", "zoomies", "shake", "roll", "sneeze", "hiccup", "dustbath", "pounce", "slide", "ruminate"]);
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -289,6 +315,13 @@ export class Pet {
   private beat = 0;
   /** Câu nói ngay khi tiếp đất xong (vồ hụt: "?"). */
   private landSay: string | null = null;
+  /** slide: vận tốc và gia tốc hãm (px/s, px/s²). */
+  private slideV = 0;
+  private slideDecel = 0;
+  /** Tốc độ ngang lúc người dùng thả; > SLIDE_THROWN thì cánh cụt trượt khi chạm đất. */
+  private throwVx = 0;
+  /** Hệ số tốc độ đi (trâu cõng chim đi chậm ×0,7). */
+  load = 1;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -369,11 +402,11 @@ export class Pet {
     if (state !== "stretch") this.queued = null;
     const from = this.state;
     if (EVENT_STATES.has(state)) this.events.push(state as PetEvent);
-    this.animator.speed = state === "roll" ? ROLL_SPEED : 1;
+    this.animator.speed = state === "roll" || (state === "wallow" && WALLOW_ANIM[this.config.kind] === "tumble") ? ROLL_SPEED : 1;
     this.beat = 0;
     this.state = state;
     this.stateTime = 0;
-    this.effectTimer = 0;
+    this.effectTimer = state === "ruminate" ? RUMINATE_BUBBLE / 2 : 0;
     this.stateDuration =
       state === "happy" ? HAPPY_DURATION
       : state === "chase" ? CHASE_DURATION
@@ -383,7 +416,9 @@ export class Pet {
       : state === "shake" ? SHAKE_TIME
       : state === "circle" ? CIRCLE_FLIPS * CIRCLE_FLIP_TIME
       : state === "hiccup" ? HICCUP_FIRST + Math.round(rand(...HICCUP_BEATS)) * HICCUP_BEAT
-      : state === "scratch" || state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" || state === "potty" ? Infinity
+      : state === "ruminate" ? rand(...RUMINATE_TIME)
+      : state === "slide" ? this.slideV / this.slideDecel
+      : state === "call" || state === "wallow" || state === "scratch" || state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" || state === "potty" ? Infinity
       : rand(...DURATION[state]);
     const yawnChance = YAWN_CHANCE * (this.mood.name === "tired" ? 2 : 1);
     this.yawnPending = state === "sit" && !this.engaged && this.stateDuration > YAWN_AFTER && this.has("yawn") && Math.random() < yawnChance;
@@ -393,7 +428,23 @@ export class Pet {
       this.flyWave = Math.random() < 0.5 ? 0 : rand(0.15, 0.35) * this.height;
     }
     if (state === "zoomies") this.turnTimer = this.turnEvery = this.stateDuration / (Math.round(rand(...ZOOMIES_TURNS)) + 1);
-    this.play(this.animOf(state));
+    this.play(this.stateAnim(state));
+  }
+
+  private stateAnim(state: PetState): AnyAnimationName {
+    if (state === "ruminate") return Math.random() < RUMINATE_POSE_SIT ? "sit" : "lie";
+    if (state === "wallow") return WALLOW_ANIM[this.config.kind] ?? "sit";
+    return this.animOf(state);
+  }
+
+  /** Bộ sprite có animation slide thật (animOf lùi về walk nên has() không đủ). */
+  private get canSlide(): boolean {
+    return SLIDERS.has(this.config.kind) && this.sprites.animations.slide !== undefined;
+  }
+
+  private prepareSlide(v = SLIDE_SPEED): void {
+    this.slideV = v;
+    this.slideDecel = (v * v) / (2 * rand(...SLIDE_DIST));
   }
 
   get facing(): 1 | -1 {
@@ -456,6 +507,11 @@ export class Pet {
         .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1) * (s === "dustbath" || s === "sneeze" ? level : 1)]),
     );
     const result = next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
+    if (result === "run" && this.canSlide && Math.random() < (this.mood.name === "excited" ? 1 : SLIDE_CHANCE)) {
+      this.prepareSlide();
+      return "slide";
+    }
+    if (result === "sit" && RUMINANTS.has(kind) && this.has("lie") && Math.random() < RUMINATE_SIT * (PLAY_LEVEL[this.liveliness] ?? 1)) return "ruminate";
     if ((result === "sleep" || result === "lie") && CIRCLERS.has(kind) && Math.random() < CIRCLE_CHANCE) {
       this.after = result;
       return "circle";
@@ -472,6 +528,7 @@ export class Pet {
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
   startDrag(p: Point): void {
     this.abducted = false;
+    this.throwVx = 0;
     this.interrupt();
     this.events.push(this.state === "sleep" || this.state === "lie" ? "dragSleeping" : "drag");
     this.hops = 0;
@@ -498,6 +555,7 @@ export class Pet {
     if (Math.abs(this.vx) > 30) this.facing = this.vx > 0 ? 1 : -1;
     this.enter("fall");
     this.dropped = true;
+    this.throwVx = Math.abs(this.vx);
     this.thrown = Math.hypot(this.vx, this.vy) > TUMBLE_SPEED;
     if (this.thrown) this.events.push("thrown");
     if (this.thrown && this.sprites.animations.tumble) this.animator.play("tumble");
@@ -506,6 +564,12 @@ export class Pet {
   /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
   pat(effects: Effects): void {
     if (this.busy) return;
+    if (this.state === "slide" && !this.engaged) {
+      // bấm lúc đang trượt: đẩy thêm một đoạn
+      this.prepareSlide();
+      this.stateDuration = this.stateTime + this.slideV / this.slideDecel;
+      return;
+    }
     const hiccuping = this.state === "hiccup";
     this.interrupt();
     if (hiccuping) this.say(effects, "!");
@@ -642,9 +706,11 @@ export class Pet {
   }
 
   /** Tự làm một hành động ngay (dùng để thử); false nếu bộ sprite không có animation cần. */
-  act(state: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn"): boolean {
+  act(state: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn" | "slide" | "ruminate"): boolean {
     if (this.busy || !this.has(state)) return false;
+    if (state === "slide" ? !this.canSlide : state === "ruminate" && !RUMINANTS.has(this.config.kind)) return false;
     this.interrupt();
+    if (state === "slide") this.prepareSlide();
     if (state === "circle") this.after = "sleep";
     this.enter(state);
     return true;
@@ -755,7 +821,7 @@ export class Pet {
   }
 
   private moveSpeed(running: boolean): number {
-    return (running ? RUN_SPEED : WALK_SPEED) * this.sizeFactor;
+    return (running ? RUN_SPEED : WALK_SPEED) * this.sizeFactor * this.load;
   }
 
   /** Top-left y that puts the feet on the surface under `centerX` (surfaces up to `stepUp` above the feet count). */
@@ -825,6 +891,17 @@ export class Pet {
       if (this.state !== "walk") this.runDust(dt, effects, floorY);
     } else if (this.state === "approach") {
       this.updateApproach(dt, stage, effects, floorY, maxX);
+    } else if (this.state === "slide") {
+      this.updateSlide(dt, stage, effects, floorY, maxX);
+    } else if (this.state === "eat" && !this.engaged && BOVINES.has(this.config.kind)) {
+      // gặm cỏ: nhích dần tới trước, dừng ở mép mặt đỡ
+      const x = this.x + this.facing * GRAZE_SPEED * dt;
+      if (x > 0 && x < maxX && this.groundAt(x + this.width / 2, stage, STEP_UP) <= this.y + 2) this.x = x;
+    } else if (this.state === "ruminate") {
+      if ((this.effectTimer -= dt) <= 0) {
+        this.effectTimer = RUMINATE_BUBBLE;
+        if (Math.random() < 0.5 && this.canTalk) this.say(effects, "…");
+      }
     } else if (this.state === "sit" && this.yawnPending && this.stateTime >= YAWN_AFTER) {
       this.enter("yawn");
     } else if (this.state === "dig" && (this.effectTimer -= dt) <= 0) {
@@ -898,8 +975,10 @@ export class Pet {
   private afterState(): PetState {
     const from = this.state;
     if (from === "circle") return this.after;
+    if (from === "slide") return this.engaged ? "idle" : "shake";
     if (from === "dustbath" && !this.engaged) return Math.random() < SNEEZE_AFTER_DUST ? "sneeze" : this.has("groom") ? "groom" : "idle";
     if (from === "eat" && !this.engaged && Math.random() < HICCUP_AFTER_EAT) return "hiccup";
+    if (from === "eat" && !this.engaged && RUMINANTS.has(this.config.kind) && this.has("lie") && Math.random() < RUMINATE_AFTER_EAT) return "ruminate";
     if (from === "happy" && !this.engaged && this.onFloor && Math.random() < (HOP_CHANCE[this.mood.name] ?? 0)) {
       this.hops = 1;
       this.leap(0, -HOP_SPEED);
@@ -931,6 +1010,22 @@ export class Pet {
     const queued = this.queued;
     this.queued = null;
     return queued && !this.engaged ? queued : next;
+  }
+
+  /** Lướt theo đà, hãm dần; tới mép mặt đỡ hay tường thì dừng ngay tại đó. */
+  private updateSlide(dt: number, stage: Stage, effects: Effects, floorY: number, maxX: number): void {
+    const x = this.x + this.facing * this.slideV * dt;
+    this.slideV = Math.max(0, this.slideV - this.slideDecel * dt);
+    if (x <= 0 || x >= maxX || this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2) {
+      this.slideV = 0;
+      this.stateDuration = this.stateTime;
+      return;
+    }
+    this.x = x;
+    if ((this.effectTimer -= dt) <= 0) {
+      this.effectTimer = SLIDE_DUST;
+      effects.dust(this.centerX - this.facing * this.width * 0.35, floorY, 1, this.facing, "#ffffff");
+    }
   }
 
   private updateFall(dt: number, stage: Stage, effects: Effects, maxX: number): void {
@@ -971,7 +1066,10 @@ export class Pet {
         return;
       }
       const shake = this.dropped && !this.engaged && Math.random() < DROP_SHAKE;
-      const land = this.landInto ?? (shake ? "shake" : "idle");
+      const slides = !dizzy && this.canSlide && this.throwVx > SLIDE_THROWN && !this.engaged;
+      if (slides) this.prepareSlide();
+      this.throwVx = 0;
+      const land = this.landInto ?? (slides ? "slide" : shake ? "shake" : "idle");
       this.dropped = false;
       this.landInto = null;
       this.enter(dizzy ? "dizzy" : land);
@@ -1101,7 +1199,8 @@ export class Pet {
       this.y = this.hopFrom.y + (goal.y - this.hopFrom.y) * k - arc;
       return;
     }
-    this.animator.play("sit");
+    const peck = PECKERS.has(this.config.kind) && BOVINES.has(b.config.kind) && this.sprites.animations.eat && Math.floor(this.stateTime * 1.2) % 3 === 2;
+    this.animator.play(peck ? "eat" : "sit");
     this.facing = b.facing;
     this.x = goal.x;
     this.y = goal.y;

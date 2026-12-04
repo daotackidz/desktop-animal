@@ -11,6 +11,7 @@ import { GRAVITY, Pet } from "./pet";
 import { CALLS } from "./phrases";
 import { PlayDirector } from "./play";
 import { PottyDirector } from "./potty";
+import { SpeciesDirector } from "./species";
 import { SpeechDirector } from "./speech";
 
 const GREET_COOLDOWN = 30; // s
@@ -32,7 +33,7 @@ const LIVELINESS = [
 const CROWD = 8; // từ chừng này pet trở lên được thêm 1 tương tác cùng lúc
 const SCAN_PERIOD = 1; // s giữa hai lần dò cặp pet
 const SAME_LEVEL = 4; // chân lệch nhau không quá chừng này px thì coi là cùng mặt đỡ
-const LEAPFROG_KINDS = new Set(["rabbit", "dog", "cat", "hamster"]);
+const LEAPFROG_KINDS = new Set(["rabbit", "dog", "cat", "hamster", "penguin"]);
 const LEAPFROG_CHANCE = 0.2;
 const LEAPFROG_COOLDOWN = 240;
 const LEAPFROG_TURNS: [number, number] = [2, 4];
@@ -40,10 +41,14 @@ const GROOM_CHANCE = { same: 0.2, other: 0.05 };
 const GROOM_COOLDOWN = 180;
 const GROOM_TIME = 3.5;
 const RIDE_CHANCE = 0.05; // mỗi lần dò
+const BIG_BEARERS = new Set(["buffalo", "cow"]);
+const BIRD_RIDERS = new Set(["bird", "duck"]);
+const BIG_RIDE_BOOST = 3; // chim, vịt đậu lưng trâu, bò hay hơn
+const BIG_RIDE_SLOW = 0.7; // trâu, bò cõng đi chậm lại
 const RIDE_COOLDOWN = 300;
 const RIDE_REACH = 200;
 const RIDE_TIME: [number, number] = [4, 7];
-const RIDERS = new Set(["bird", "hamster"]);
+const RIDERS = new Set(["bird", "duck", "hamster"]);
 const BUTTERFLY_LIFE = 15;
 const TALK_AFTER_GREET = 0.4;
 const ANNOYED_GREET = 0.5; // đang khó chịu thì ít chào nhau hơn
@@ -56,7 +61,8 @@ const LEAF_MONTH = 8; // getMonth() từ tháng 9
 
 export type DebugAction =
   | "poop" | "pee" | "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn"
-  | "toy" | "scratch" | "drink" | "perch" | "butterfly" | "leaf" | "soap";
+  | "toy" | "scratch" | "drink" | "perch" | "butterfly" | "leaf" | "soap"
+  | "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate" | "ride";
 
 type InteractionKind = "leapfrog" | "groom" | "ride" | "butterfly";
 
@@ -116,6 +122,7 @@ export class PetManager {
   readonly ground = new GroundItems();
   readonly potty: PottyDirector;
   readonly play: PlayDirector;
+  readonly species: SpeciesDirector;
   readonly events: EventDirector;
 
   constructor(private readonly stage: Stage) {
@@ -123,6 +130,7 @@ export class PetManager {
     this.speech = new SpeechDirector(this.effects);
     this.potty = new PottyDirector(stage, this.effects, this.ground, this.speech);
     this.play = new PlayDirector(stage, this.effects, this.ground);
+    this.species = new SpeciesDirector(stage, this.effects, this.ground, this.speech);
     this.events = new EventDirector({
       stage,
       effects: this.effects,
@@ -158,6 +166,7 @@ export class PetManager {
     }
     this.potty.configure(config.potty);
     this.play.configure(config.liveliness);
+    this.species.configure(config.liveliness);
     this.yawning.clear();
     this.yawnDue = [];
     this.events.configure({ events: config.events, weather: config.weather, level: config.liveliness });
@@ -189,6 +198,7 @@ export class PetManager {
     this.interact(dt);
     this.potty.step(dt, this.clock, this.pets);
     this.play.step(dt, this.clock, this.pets);
+    this.species.step(dt, this.clock, this.pets);
     this.contagiousYawn();
     this.events.update(dt, this.clock, cursor);
     this.speech.update(dt, this.clock, this.pets, cursor);
@@ -263,6 +273,7 @@ export class PetManager {
   }
 
   private close(ix: Interaction): void {
+    if (ix.kind === "ride") ix.members[0].load = 1;
     this.interactions = this.interactions.filter((i) => i !== ix);
     for (const m of ix.members) this.restUntil.set(m.id, this.clock + LIVELINESS[this.level].rest);
   }
@@ -309,6 +320,7 @@ export class PetManager {
     this.scanTimer = SCAN_PERIOD;
     this.potty.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     this.play.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
+    if (!this.play.busy) this.species.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     this.events.scan(this.clock);
     this.scan();
   }
@@ -469,14 +481,15 @@ export class PetManager {
 
   // ---- B12 đậu lên lưng ---------------------------------------------------
 
-  private tryRide(bearer: Pet, rider: Pet): boolean {
+  private tryRide(bearer: Pet, rider: Pet, force = false): boolean {
     if (RIDERS.has(bearer.config.kind)) return false;
     const small = RIDERS.has(rider.config.kind) ? rider.scale <= bearer.scale : rider.height <= bearer.height * 0.7;
     if (!small) return false;
     if ((bearer.state !== "idle" && bearer.state !== "sit") || (rider.state !== "idle" && rider.state !== "sit")) return false;
     if (Math.abs(bearer.centerX - rider.centerX) > RIDE_REACH || !this.sameSurface(bearer, rider)) return false;
     const key = pairKey("ride", bearer, rider);
-    if (this.coolingDown(key) || Math.random() > RIDE_CHANCE) return false;
+    const boost = BIG_BEARERS.has(bearer.config.kind) && BIRD_RIDERS.has(rider.config.kind) ? BIG_RIDE_BOOST : 1;
+    if (!force && (this.coolingDown(key) || Math.random() > RIDE_CHANCE * boost)) return false;
     this.cooldowns.set(key, this.clock + RIDE_COOLDOWN);
     this.start("ride", [bearer, rider], 1, 0, 3);
     bearer.perform(bearer.state === "sit" ? "sit" : "idle");
@@ -490,6 +503,7 @@ export class PetManager {
       if (!rider.riding) return;
       if (!this.speech.converse(rider, bearer, "ride")) rider.say(this.effects, "♪");
       ix.mark = rand(...RIDE_TIME);
+      if (BIG_BEARERS.has(bearer.config.kind)) bearer.load = BIG_RIDE_SLOW;
       if (Math.random() < 0.5) bearer.perform("walk", ix.mark * 0.7);
       this.nextPhase(ix, ix.mark + 1);
     } else if (ix.phase === 1) {
@@ -658,9 +672,12 @@ export class PetManager {
 
     const { ctx } = this.stage;
     for (const r of dirty) ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
-    if (ground.length > 0) this.ground.draw(ctx, ground.filter((c) => redrawFx.has(c)));
+    const groundNow = ground.length > 0 ? ground.filter((c) => redrawFx.has(c)) : ground;
+    if (ground.length > 0) this.ground.draw(ctx, groundNow);
     for (const a of scene) if (a.under && redrawFx.has(a)) a.draw(ctx);
     for (const pet of order) if (redraw.has(pet)) pet.draw(this.stage);
+    // lớp trước của vũng che chân pet
+    if (ground.length > 0) this.ground.draw(ctx, groundNow, true);
     for (const a of scene) if (!a.under && redrawFx.has(a)) a.draw(ctx);
     this.effects.draw(ctx, fx.filter((c) => redrawFx.has(c)).flatMap((c) => c.items));
     this.drawn = new Map(order.map((pet, i) => [pet, now[i]]));
@@ -689,6 +706,7 @@ export class PetManager {
     const boxes = [...this.pets.map((p) => p.hitbox), ...this.effects.bubbleRects];
     const toy = this.play.toyRect;
     if (toy) boxes.push(toy);
+    boxes.push(...this.species.hitRects);
     const soap = this.effects.soapRect;
     if (soap) boxes.push(soap);
     const extra = this.events.hitRects;
@@ -762,12 +780,19 @@ export class PetManager {
   /**
    * Thử nhanh từ console (bật DEBUG_KEY); `index`: pet thứ mấy.
    * Vệ sinh: "poop" | "pee"; pet tự làm: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn";
-   * vật thể: "toy" | "scratch" | "drink" | "perch"; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
+   * vật thể: "toy" | "scratch" | "drink" | "perch"; đặc trưng loài: "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate";
+   * "ride": pet `index` đậu lên lưng con khác ở gần; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
    */
   debug(action: DebugAction, index = 0): boolean {
     const pet = this.pets[index];
     if (!pet) return false;
     if (action === "toy" || action === "scratch" || action === "drink" || action === "perch") return this.play.start(action, pet);
+    if (action === "wallow" || action === "swim" || action === "worm" || action === "call" || action === "crow") return this.species.start(action, pet);
+    if (action === "slide" || action === "ruminate") return pet.act(action);
+    if (action === "ride") {
+      if (this.interactions.length > 0) return false;
+      return this.pets.some((bearer) => bearer !== pet && this.tryRide(bearer, pet, true));
+    }
     if (action === "butterfly" || action === "leaf" || action === "soap") {
       if (pet.busy || pet.engaged || this.interactions.length > 0) return false;
       this.startButterfly(pet, action);

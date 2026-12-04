@@ -485,6 +485,13 @@ const anim = (frames: Frame[], fps: number, loop = true): Animation => ({
   loop,
 });
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  sitFrame({ eyes: "blink", hdy: -1, br: 1 }),
+  sitFrame({ eyes: "blink", mouth: "open", ears: "back", hdy: 2 }),
+  sitFrame({ eyes: "blink", hdy: 1 }),
+];
+
 const pig: PetSpriteSet = {
   kind: "pig",
   name: "Lợn",
@@ -510,6 +517,7 @@ const pig: PetSpriteSet = {
     groom: anim(groom, 4),
     dig: anim(dig, 8),
     squat: anim(squat, 3),
+    sneeze: { frames: sneeze, fps: 4, loop: false },
   },
 };
 export default pig;

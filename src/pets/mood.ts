@@ -5,6 +5,7 @@ export type MoodEvent =
   | "summon" | "social" | "butterfly" | "butterflyGone" | "climb" | "chase" | "cursorNear" | "bubbleClick"
   | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake"
   | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "dustbath"
+  | "slide" | "wallow" | "swim" | "ruminate" | "crow" | "call" | "worm"
   | "gift" | "giftFood" | "festive" | "scared" | "rescued" | "wet";
 
 /** [vui, năng lượng, no, chán, bực, phấn khích] cộng ngay khi có sự kiện. */
@@ -40,6 +41,13 @@ const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean
   sneeze: [2, 0, 0, 0, 0],
   hiccup: [0, 0, 0, 0, 2],
   dustbath: [3, 0, 0, 0, -15],
+  slide: [6, -2, 0, 0, 0],
+  wallow: [8, 5, 0, 0, -25],
+  swim: [8, 0, 0, -30, 0],
+  ruminate: [0, 0, 0, 0, -10],
+  crow: [5, 0, 0, 0, 0],
+  call: [2, 0, 0, 0, 0],
+  worm: [0, 0, 3, -10, 0],
   gift: [15, 0, 0, -30, 0, true],
   giftFood: [15, 0, 10, -30, 0, true],
   festive: [5, 0, 0, -15, 0],

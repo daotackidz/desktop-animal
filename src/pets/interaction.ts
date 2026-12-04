@@ -46,6 +46,7 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
       return;
     }
     if (!pet && manager.popSoap(p)) return;
+    if (!pet && manager.species.click(p)) return;
     if (!pet && manager.toyAt(p)) {
       canvas.setPointerCapture(e.pointerId);
       manager.play.grabToy(p);

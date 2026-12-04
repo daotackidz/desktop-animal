@@ -38,10 +38,12 @@ export const ANIMATION_NAMES: readonly AnimationName[] = ["idle", "walk", "run",
  *   dig     standing, front paws scraping the ground, head down, facing right (dust is an effect), loops
  *   squat   squatting low to relieve itself, rear lowered, tail up, facing right, loops
  *   call    neck stretched up, mouth open calling (bark, crow, quack, moo), non-looping
+ *   sneeze  sneeze, 3 frames: inhale head back eyes shut, burst head down mouth open, recover, non-looping
+ *   pounce  stalking crouch, body low, rump up, eyes wide, rump wiggle, loops
  *   slide   belly-sliding on the ground, body flat, flippers back (penguin), loops
  */
-export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly" | "climb" | "yawn" | "groom" | "dig" | "squat" | "call" | "slide";
-export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly", "climb", "yawn", "groom", "dig", "squat", "call", "slide"];
+export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly" | "climb" | "yawn" | "groom" | "dig" | "squat" | "call" | "slide" | "sneeze" | "pounce";
+export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly", "climb", "yawn", "groom", "dig", "squat", "call", "slide", "sneeze", "pounce"];
 export type AnyAnimationName = AnimationName | OptionalAnimationName;
 
 export interface Animation {

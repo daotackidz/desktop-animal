@@ -453,6 +453,13 @@ const slide = [0, 1].map((k) => {
   ]);
 });
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  perch({ breath: 1, headParts: headFront(12, 1, { eyes: "blink" }) }),
+  perch({ headParts: headFront(12, 5, { eyes: "blink", beak: "open" }) }),
+  perch({ headParts: headFront(12, 3, { eyes: "blink" }) }),
+];
+
 const penguin: PetSpriteSet = {
   kind: "penguin",
   name: "Cánh cụt",
@@ -477,6 +484,7 @@ const penguin: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
     slide: { frames: slide, fps: 6, loop: true },
   },
 };

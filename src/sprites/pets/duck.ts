@@ -450,6 +450,13 @@ const call = [
   pose({ tilt: -5, hdx: 2, hdy: -3, bill: "open", eyes: "happy", tailA: 14, puff: 1 }),
 ];
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  perch({ breath: 1, headParts: headFront(12, 0, { eyes: "blink" }) }),
+  perch({ headParts: headFront(12, 4, { eyes: "blink", bill: "open" }) }),
+  perch({ headParts: headFront(12, 2, { eyes: "blink" }) }),
+];
+
 const duck: PetSpriteSet = {
   kind: "duck",
   name: "Vịt",
@@ -475,6 +482,7 @@ const duck: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
     call: { frames: call, fps: 5, loop: false },
   },
 };

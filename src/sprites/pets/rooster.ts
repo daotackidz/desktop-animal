@@ -508,6 +508,13 @@ const anim = (frames: Frame[], fps: number, loop = true): Animation => ({
   loop,
 });
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  perch({ breath: 1, headParts: headFront(13, 4, { eyes: "blink" }) }),
+  perch({ headParts: headFront(13, 8, { eyes: "blink", beak: "open" }) }),
+  perch({ headParts: headFront(13, 6, { eyes: "blink" }) }),
+];
+
 const rooster: PetSpriteSet = {
   kind: "rooster",
   name: "Gà trống",
@@ -534,6 +541,7 @@ const rooster: PetSpriteSet = {
     groom: anim(groom, 4),
     dig: anim(dig, 8),
     squat: anim(squat, 3),
+    sneeze: { frames: sneeze, fps: 4, loop: false },
     call: anim(call, 5, false),
   },
 };

@@ -540,6 +540,13 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
 // Ngồi xổm: thân hạ, đầu chúi nhẹ, đuôi vểnh lên; bàn chân giữ cột như idle.
 const squat = ([[1, "open"], [2, "lid"]] as [number, Eyes][]).map(([dy, eyes]) => pose({ dy, hdx: 1, tailUp: 7, wingA: 230, eyes }));
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  sitFrame({ eyes: "blink", hdy: -1, br: 1 }),
+  sitFrame({ eyes: "blink", mouth: "open", hdy: 2 }),
+  sitFrame({ eyes: "blink", hdy: 1 }),
+];
+
 const dragon: PetSpriteSet = {
   kind: "dragon",
   name: "Rồng",
@@ -565,6 +572,7 @@ const dragon: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
   },
 };
 export default dragon;

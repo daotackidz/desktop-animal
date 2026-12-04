@@ -2,10 +2,11 @@ import type { Point, Rect } from "../core/clickThrough";
 
 /** Chất thải người dùng dọn được; stink và sparkle chỉ để trang trí. */
 export type WasteKind = "poop" | "puddle";
-export type GroundKind = WasteKind | "stink" | "sparkle" | "toy" | "bowl" | "claw";
+export type GroundKind = WasteKind | "stink" | "sparkle" | "toy" | "bowl" | "claw" | "wallow" | "wallowFront" | "paw" | "worm";
 export type GroundIcon =
   | "swirl" | "pile" | "dot" | "ember" | "ash" | "puddle" | "stink" | "sparkle"
-  | "yarn" | "ball" | "carrot" | "seed" | "cone" | "bowl" | "claw";
+  | "yarn" | "ball" | "carrot" | "seed" | "cone" | "bowl" | "claw"
+  | "mud" | "mudFront" | "water" | "waterFront" | "paw" | "worm";
 /** Đồ chơi: các icon để pet đẩy lăn. */
 export type ToyIcon = "yarn" | "ball" | "carrot" | "seed" | "cone";
 
@@ -51,6 +52,39 @@ function stinkFrame(phase: number): string[] {
 
 /** Lật ngang từng hàng: khung lăn thứ hai của đồ chơi. */
 const mirror = (frame: readonly string[]): string[] => frame.map((row) => [...row].reverse().join(""));
+
+const POND_W = 40;
+const POND_H = 6;
+/** Số hàng dưới của vũng thuộc lớp trước (che chân pet). */
+const POND_FRONT = 3;
+
+/**
+ * Vũng oval 40×6: viền `o`, lòng `b`, vệt sáng `l`, vòng gợn `w` đổi chỗ giữa 2 khung (`ripple`).
+ * Lớp trước chỉ lấy các hàng dưới và có dòng mép nước `c` ở hàng trên cùng.
+ */
+function pondFrame(ripple: 0 | 1, front: boolean): string[] {
+  const rows: string[] = [];
+  const mid = (POND_H - 1) / 2;
+  for (let r = front ? POND_H - POND_FRONT : 0; r < POND_H; r++) {
+    const hw = (POND_W / 2) * Math.sqrt(1 - ((r - mid) / (POND_H / 2)) ** 2);
+    let row = "";
+    for (let x = 0; x < POND_W; x++) {
+      const dx = Math.abs(x + 0.5 - POND_W / 2);
+      if (dx > hw) row += ".";
+      else if (r === 0 || r === POND_H - 1 || dx > hw - 1.2) row += "o";
+      else if (front && r === POND_H - POND_FRONT) row += "c";
+      else if (r === 1 && x >= 9 && x <= 13) row += "l";
+      else if ((r === 2 && x >= (ripple ? 24 : 12) && x <= (ripple ? 26 : 14)) || (r === 3 && x >= (ripple ? 14 : 26) && x <= (ripple ? 16 : 28))) row += "w";
+      else row += r >= 3 ? "d" : "b";
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+const pond = (front: boolean): string[][] => [pondFrame(0, front), pondFrame(1, front)];
+const MUD_COLORS = { o: "#4e2f17", b: "#8a5a33", d: "#7a4d2a", l: "#b07a4a", w: "#c99a63", c: "#a06b3c" };
+const WATER_COLORS = { o: "#2f6aa8", b: "#6fb7ef", d: "#5aa6e3", l: "#a7dcff", w: "#e8f8ff", c: "#a0d6fa" };
 
 const YARN = ["..ooooo..", ".orlllro.", "orllrrrdo", "orlrdrrdo", "orrrrdddo", ".orrdddo.", "..ooooo.."];
 const BALL = ["..oooo..", ".obllbo.", "obwlbbbo", "obbbbbbo", "orrrrrro", "obbbbbbo", ".obbbbo.", "..oooo.."];
@@ -169,6 +203,24 @@ const ICONS: Record<GroundIcon, IconDef> = {
     colors: { x: "#fff1d6" },
     fps: 0,
     loop: false,
+  },
+  mud: { frames: pond(false), colors: MUD_COLORS, fps: 2, loop: true },
+  mudFront: { frames: pond(true), colors: MUD_COLORS, fps: 2, loop: true },
+  water: { frames: pond(false), colors: WATER_COLORS, fps: 2, loop: true },
+  waterFront: { frames: pond(true), colors: WATER_COLORS, fps: 2, loop: true },
+  // dấu móng chẻ của lợn
+  paw: {
+    frames: [["oo.oo", "ommom", ".o.o."]],
+    colors: { o: "#6f4524", m: "#8a5a33" },
+    fps: 0,
+    loop: false,
+  },
+  // giun hồng ngoe nguẩy
+  worm: {
+    frames: [["pp..pp", ".pddp.", "......"], ["......", ".pddp.", "pp..pp"]],
+    colors: { p: "#ff8fa3", d: "#d9566f" },
+    fps: 4,
+    loop: true,
   },
   stink: {
     frames: [stinkFrame(0), stinkFrame(1)],
@@ -328,8 +380,10 @@ export class GroundItems {
     if (this.items.length === 0) this.bitmaps.clear();
   }
 
-  draw(ctx: CanvasRenderingContext2D, list: readonly GroundItem[]): void {
+  /** `front`: chỉ vẽ lớp trước của vũng (sau pet); ngược lại vẽ mọi thứ còn lại (trước pet). */
+  draw(ctx: CanvasRenderingContext2D, list: readonly GroundItem[], front = false): void {
     for (const it of list) {
+      if ((it.kind === "wallowFront") !== front) continue;
       ctx.globalAlpha = (it.level / 4) * (it.kind === "puddle" ? PUDDLE_ALPHA : 1);
       const r = it.rect;
       ctx.drawImage(this.bitmap(it.icon, it.frame), r.x, r.y, r.width, r.height);
@@ -367,7 +421,7 @@ export class GroundItems {
 
 /** Bậc mờ 1–4: vũng khô dần suốt đời; thứ khác chỉ mờ ở cuối đời. */
 function levelOf(it: GroundItem): number {
-  if (it.kind === "puddle" || it.kind === "claw") return 4 - Math.min(3, Math.floor((it.age / it.life) * 4));
+  if (it.kind === "puddle" || it.kind === "claw" || it.kind === "paw") return 4 - Math.min(3, Math.floor((it.age / it.life) * 4));
   if (it.kind === "sparkle") return 4;
   const fade = it.kind === "stink" ? STINK_FADE : FADE;
   const left = it.life - it.age;

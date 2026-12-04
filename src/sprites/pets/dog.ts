@@ -498,6 +498,31 @@ const call = [
   callFrame(1, 21, 1, { eyes: "happy", mouth: "gape", ears: "perk" }),
 ];
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  stand({ hdx: -1, hdy: -1, eyes: "blink" }),
+  stand({ bob: 1, hdx: 2, hdy: 3, eyes: "blink", mouth: "open", ears: "back" }),
+  stand({ hdy: 1, eyes: "blink" }),
+];
+
+/** Rình mồi: thân hạ thấp, mông nhổm lắc, mắt mở to; bàn chân giữ cột như idle. */
+const pounce = [0, 1].map((k) => {
+  const g = layer();
+  put(g, ellipse(14, 24 - k * 0.5, 8, 6.5), "b");
+  put(g, ellipse(25, 29, 8.5, 5), "b");
+  shade(g);
+  put(g, ellipse(28, 32, 5, 2), "a", true);
+  return compose(W, H, [
+    leg(true, [16, 28], [17, FLOOR]),
+    leg(true, [29, 32], [33, FLOOR]),
+    tail([[9, 24], [5, 21 + k * 2], [4, 16 + k * 3]]),
+    whole(g),
+    leg(false, [12, 28], [12, FLOOR]),
+    leg(false, [27, 33], [31, FLOOR]),
+    ...head({ eyes: "wide", ears: "perk" }, 21, 15),
+  ]);
+});
+
 const dog: PetSpriteSet = {
   kind: "dog",
   name: "Chó",
@@ -522,6 +547,8 @@ const dog: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
+    pounce: { frames: pounce, fps: 6, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
     call: { frames: call, fps: 5, loop: false },
   },

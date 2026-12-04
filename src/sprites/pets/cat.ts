@@ -502,6 +502,55 @@ function squatFrame(d: number, eyes: Eyes): Frame {
 }
 const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  stand({ hdx: -1, hdy: -1, eyes: "blink", ears: "up" }),
+  stand({ bob: 1, hdx: 2, hdy: 3, eyes: "blink", mouth: "open", ears: "back", wave: [0, 1, 2] }),
+  stand({ hdy: 1, eyes: "blink" }),
+];
+
+/** Rình mồi: thân hạ thấp, mông nhổm lắc, mắt mở to, đuôi quét; bàn chân giữ cột như idle. */
+const pounce = [0, 1].map((k) => {
+  const g = layer();
+  put(g, ellipse(14, 24 - k * 0.5, 8, 6.5), "b");
+  put(g, ellipse(25, 29, 8.5, 5), "b");
+  shade(g);
+  put(g, ellipse(28, 32, 5, 2), "a", true);
+  return compose(W, H, [
+    leg(true, [16, 28], [17, FLOOR]),
+    leg(true, [29, 32], [33, FLOOR]),
+    tail([[9, 24], [4, 23 + k * 2], [2, 19 + k * 4]]),
+    whole(g),
+    leg(false, [12, 28], [12, FLOOR]),
+    leg(false, [27, 33], [31, FLOOR]),
+    part(head({ eyes: "wide", ears: "up" }), 19, 13),
+  ]);
+});
+
+/** Đào đất: đứng, mông chổng, đầu cúi sát đất, hai chân trước cào xen kẽ, đuôi vẫy. */
+const SCRAPE: [Point, Point, number][] = [
+  [[37, FLOOR], [30, FLOOR - 3], 3],
+  [[33, FLOOR - 2], [34, FLOOR - 1], 0],
+  [[30, FLOOR - 3], [37, FLOOR], -3],
+  [[34, FLOOR - 1], [33, FLOOR - 2], 0],
+];
+const dig = SCRAPE.map(([near, far, wag], f) => {
+  const g = layer();
+  put(g, ellipse(15, 21, 8, 6.5), "b");
+  put(g, ellipse(25, 28, 8.5, 6), "b");
+  shade(g);
+  put(g, ellipse(28, 32, 5, 2), "a", true);
+  return compose(W, H, [
+    leg(true, [16, 25], [17, FLOOR]),
+    leg(true, [29, 31], far),
+    tail([[10, 19], [6, 15], [6 + wag, 9]]),
+    whole(g),
+    leg(false, [12, 25], [12, FLOOR]),
+    part(head({ eyes: f % 2 ? "happy" : "open", ears: "up" }), 20, 14 + (f % 2)),
+    leg(false, [27, 32], near),
+  ]);
+});
+
 const cat: PetSpriteSet = {
   kind: "cat",
   name: "Mèo",
@@ -526,6 +575,9 @@ const cat: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
+    pounce: { frames: pounce, fps: 6, loop: true },
+    dig: { frames: dig, fps: 8, loop: true },
   },
 };
 export default cat;

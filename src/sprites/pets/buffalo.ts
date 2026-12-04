@@ -570,7 +570,15 @@ export function bovine(st: BovineStyle): PetSpriteSet {
       ...head({ eyes, mouth: "w", ears: "down" }, 20, HY + 1 + k),
     ]);
   }
+
   const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
+
+  // Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+  const sneeze = [
+    stand({ hdy: -1, eyes: "blink" }),
+    stand({ hdy: 2, hdx: 1, eyes: "blink", mouth: "open", ears: "back" }),
+    stand({ hdy: 1, eyes: "blink" }),
+  ];
 
   // Rống "ụm bò": ngửa đầu lên, vươn cổ há miệng to, rồi phồng ngực.
   const call = [
@@ -598,6 +606,7 @@ export function bovine(st: BovineStyle): PetSpriteSet {
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
     call: { frames: call, fps: 5, loop: false },
   };
   // Frame trùng nội dung (giữa mọi animation) dùng chung một object.

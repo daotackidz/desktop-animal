@@ -9,6 +9,9 @@ export type MoodName = "dizzy" | "annoyed" | "hungry" | "tired" | "excited" | "b
 
 export const CALLS: Record<PetKind, string> = { dog: "Gâu!", cat: "Meo~", bird: "Chíp!", rabbit: "Hí!", hamster: "Chít!", dragon: "Grào!", penguin: "Quác quác!", duck: "Cạp cạp!", rooster: "Ò ó o!", pig: "Ụt ịt!", buffalo: "Nghé ọ!", cow: "Ụm bò!" };
 
+/** Gà trống gáy (L5). */
+export const CROW_LINES: Lines = { vi: ["Ò ó o o!", "Ò ó o… o!"], en: ["Cock-a-doodle-doo!"] };
+
 export const MOOD_LABELS: Record<MoodName, string> = {
   dizzy: "Chóng mặt",
   annoyed: "Khó chịu",
@@ -57,6 +60,7 @@ export type EventTopic =
   | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick"
   | "relieved" | "cleaned" | "disgust" | "zoomies" | "shake"
   | "toy" | "scratch" | "roll" | "drink" | "sneeze" | "dustbath" | "perch"
+  | "slide" | "wallow" | "swim" | "ruminate" | "worm"
   | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
   | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet";
 
@@ -92,6 +96,11 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   sneeze: { vi: ["Hắt xì!"], en: ["Achoo!"] },
   dustbath: { vi: ["Tắm bụi sướng ghê!", "Bụi bay mù mịt~"], en: ["Dust bath time!", "Dusty and happy~"] },
   perch: { vi: ["Chỗ cao mát ghê~", "Ngủ trên cao nha"], en: ["Nap spot found~", "Sleeping up high"] },
+  slide: { vi: ["Trượt bụng nè!", "Vèo~ mát ghê!"], en: ["Belly slide!", "Wheee, ice!"] },
+  wallow: { vi: ["Bùn mát ghê~", "Sình lầy sướng quá!"], en: ["Mud spa time~", "Mud is life!"] },
+  swim: { vi: ["Bơi thôi nào!", "Nước mát ghê ♪"], en: ["Splish splash!", "Pond time ♪"] },
+  ruminate: { vi: ["Nhai nhai nhai…", "Ợ… nhai lại tí"], en: ["Chew chew chew…", "Second helping~"] },
+  worm: { vi: ["Có giun kìa!", "Bới bới… hết rồi"], en: ["Found a worm!", "Dig dig dig…"] },
   sleighSeen: { vi: ["Xe tuần lộc kìa!", "Ông già tuyết ơi!", "Quà từ trời rơi~"], en: ["Reindeer! Look!", "Santa, over here!", "Gifts from above!"] },
   sleighClick: { vi: ["Thêm quà kìa!"], en: ["More gifts!"] },
   giftOpen: { vi: ["Quà! Quà của tớ!", "Hộp này kêu leng keng…", "Ôi bất ngờ quá ♥", "Cảm ơn ông già Noel!"], en: ["Presents!", "Is that one mine?", "Best gift ever ♥", "Thanks, Santa!"] },

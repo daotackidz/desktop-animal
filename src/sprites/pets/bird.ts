@@ -415,6 +415,13 @@ const squat = ([[0, "open"], [1, "lid"]] as [number, Eyes][]).map(([dy, eyes]) =
   pose({ dy, squash: 2, hdx: 2, hdy: 1, tailA: 228, wingA: 168, eyes }),
 );
 
+// Hắt hơi: hít vào ngửa đầu nhắm mắt → hắt mạnh đầu chúi, miệng há → về lại.
+const sneeze = [
+  perch({ breath: 1, headParts: headFront(12, 1, { eyes: "blink" }) }),
+  perch({ headParts: headFront(12, 5, { eyes: "blink", beak: "open" }) }),
+  perch({ headParts: headFront(12, 3, { eyes: "blink" }) }),
+];
+
 const bird: PetSpriteSet = {
   kind: "bird",
   name: "Chim",
@@ -440,6 +447,7 @@ const bird: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     squat: { frames: squat, fps: 3, loop: true },
+    sneeze: { frames: sneeze, fps: 4, loop: false },
   },
 };
 export default bird;
