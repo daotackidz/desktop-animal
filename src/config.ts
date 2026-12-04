@@ -23,11 +23,14 @@ export interface PetConfig {
 
 export interface AppConfig {
   pets: PetConfig[];
+  /** Mức sôi động của các tương tác giữa pet: 0 ít, 1 vừa, 2 nhiều. */
+  liveliness: number;
 }
 
 export const LIMITS = {
   scale: { min: 1, max: 4, default: 1 },
   speed: { min: 0.5, max: 2, default: 1 },
+  liveliness: { min: 0, max: 2, default: 1 },
   maxPets: 12,
 } as const;
 
@@ -67,7 +70,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")] };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default };
 }
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
@@ -95,7 +98,8 @@ export function sanitizeConfig(raw: unknown): AppConfig {
       hidden: p.hidden === true,
     });
   }
-  return { pets: clean };
+  const { min, max, default: fallback } = LIMITS.liveliness;
+  return { pets: clean, liveliness: Math.round(clamp((raw as AppConfig).liveliness, min, max, fallback)) };
 }
 
 export function loadConfig(): AppConfig {

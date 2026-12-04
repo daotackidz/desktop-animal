@@ -62,6 +62,7 @@ function splitNumber(name: string): [string, string | null] {
 function renderAll(): void {
   ui.renderList(config.pets, selectedId);
   ui.renderEditor(selectedPet());
+  ui.renderGeneral(config.liveliness);
   ui.renderUndo(removed && { name: removed.pet.name || SPRITE_SETS[removed.pet.kind].name, full: config.pets.length >= LIMITS.maxPets });
 }
 
@@ -190,6 +191,11 @@ const ui = new SettingsUi(document.getElementById("app")!, {
     pet.speed = speed;
     persistSoon();
   },
+
+  setLiveliness(level) {
+    config.liveliness = level;
+    persistSoon();
+  },
 });
 
 renderAll();
@@ -218,6 +224,7 @@ window.addEventListener("storage", (e) => {
 onConfigChanged((next) => {
   if (saveTimer !== undefined || JSON.stringify(next) === lastSaved) return;
   config.pets = next.pets;
+  config.liveliness = next.liveliness;
   if (!selectedPet()) selectedId = config.pets[0]?.id ?? null;
   renderAll();
 }).catch((err: unknown) => console.error(err));

@@ -6,15 +6,16 @@ import type { Effects } from "../effects/effects";
 import { Animator } from "../sprites/animator";
 import { SPRITE_SETS } from "../sprites/registry";
 import { frameBounds, spriteCache } from "../sprites/spriteCache";
-import type { AnyAnimationName, PetSpriteSet } from "../sprites/types";
+import type { AnyAnimationName, Frame, PetSpriteSet } from "../sprites/types";
 
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
-  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb";
+  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb"
+  | "yawn" | "groom" | "dig" | "spin" | "approach" | "ride";
 /** States the random behavior loop can pick from. */
-type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly";
+type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin";
 
-const GRAVITY = 2200; // px/s^2
+export const GRAVITY = 2200; // px/s^2
 const BOUNCE_MIN_SPEED = 450; // landing faster than this bounces
 const BOUNCE_DAMPING = 0.32;
 const WALK_SPEED = 40; // px/s for a 72px-tall pet at speed 1
@@ -45,6 +46,14 @@ const CLIMB_HOLD: [number, number] = [1.5, 4]; // bám tường nghỉ trước 
 const CLIMB_JUMP = { vx: 220, vy: -260 };
 const WINDOW_CLIMB_CHANCE = 0.5; // gặp cạnh cửa sổ: leo lên thay vì đi qua
 const CLIMB_OVER_REACH = 0.6; // leo tới khi đầu nhô qua mép trên chừng này chiều cao thì trèo lên
+const YAWN_AFTER = 5; // ngồi lâu hơn chừng này giây thì có thể ngáp
+const YAWN_CHANCE = 0.2;
+const DIG_DUST_PERIOD = 0.15;
+const SPIN_FLIP = 0.2; // đuổi đuôi: lật hướng mỗi chừng này giây
+const SPIN_DIZZY = 1;
+const TAIL_CHASERS = new Set(["dog", "cat", "dragon"]);
+/** Dáng đứng trên mặt đỡ; đổi qua lại giữa chúng thì giữ nguyên tâm phần hình nhìn thấy. */
+const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig"]);
 
 const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
@@ -64,6 +73,12 @@ const ANIMATION: Record<PetState, AnyAnimationName> = {
   fly: "fly",
   seek: "run",
   climb: "climb",
+  yawn: "yawn",
+  groom: "groom",
+  dig: "dig",
+  spin: "run",
+  approach: "walk",
+  ride: "sit",
 };
 
 /** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
@@ -77,17 +92,20 @@ const DURATION: Record<AutoState, [number, number]> = {
   eat: [3, 6],
   play: [3, 6],
   fly: [3, 6],
+  groom: [3, 5],
+  dig: [2, 3],
+  spin: [2, 2],
 };
 
 /** Weighted next-state table; the behavior "personality" of every pet. States without an animation are skipped. */
 const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = {
-  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18], ["eat", 6], ["play", 6], ["fly", 10]],
-  walk: [["idle", 45], ["sit", 20], ["run", 15], ["walk", 20], ["fly", 8]],
+  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18], ["eat", 6], ["play", 6], ["fly", 10], ["spin", 4]],
+  walk: [["idle", 45], ["sit", 20], ["run", 15], ["walk", 20], ["fly", 8], ["dig", 6]],
   run: [["idle", 55], ["walk", 45]],
-  sit: [["sleep", 35], ["idle", 45], ["walk", 20], ["eat", 8]],
+  sit: [["sleep", 35], ["idle", 45], ["walk", 20], ["eat", 8], ["groom", 10]],
   sleep: [["sit", 50], ["idle", 50]],
   lie: [["sit", 50], ["idle", 50]],
-  eat: [["idle", 50], ["sit", 30], ["walk", 20]],
+  eat: [["idle", 50], ["sit", 30], ["walk", 20], ["groom", 15]],
   play: [["idle", 40], ["run", 30], ["walk", 30]],
   fly: [["idle", 60], ["sit", 25], ["walk", 15]],
   stretch: [["idle", 40], ["walk", 45], ["sit", 15]],
@@ -96,6 +114,13 @@ const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = 
   chase: [["sit", 60], ["idle", 40]],
   seek: [["idle", 100]],
   climb: [["idle", 100]],
+  // sau khi ngáp: khả năng đi ngủ gấp đôi so với từ sit
+  yawn: [["sleep", 70], ["idle", 45], ["walk", 20]],
+  groom: [["sit", 40], ["idle", 40], ["walk", 20]],
+  dig: [["walk", 50], ["idle", 30], ["sit", 20]],
+  spin: [["idle", 100]],
+  approach: [["idle", 100]],
+  ride: [["idle", 100]],
 };
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -116,7 +141,7 @@ export class Pet {
   y: number;
   vx = 0;
   vy = 0;
-  facing: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+  private dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
   state: PetState = "fall";
   private stateTime = 0;
   private stateDuration = 0;
@@ -138,6 +163,18 @@ export class Pet {
   private climbTop = 0;
   /** Window side being climbed; null on a screen edge. */
   private climbWall: Wall | null = null;
+  /** PetManager đặt khi pet vào một tương tác; thao tác của người dùng xóa cờ này để manager hủy tương tác. */
+  engaged = false;
+  /** approach: tâm x cần đi tới. */
+  private target = 0;
+  private running = false;
+  /** ride: con đang cõng, và cú nhảy lên lưng nó. */
+  private bearer: Pet | null = null;
+  private hopFrom: Point = { x: 0, y: 0 };
+  private hopTime = 0;
+  private yawnPending = false;
+  /** Chân đang ở mặt đất (taskbar), không phải mép cửa sổ. */
+  private onFloor = false;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -151,6 +188,7 @@ export class Pet {
 
   /** Summon: drop in from the top of the screen with its center at `centerX`. */
   dropAt(centerX: number, stage: Stage): void {
+    this.interrupt();
     this.x = clamp(centerX - this.width / 2, 0, Math.max(0, stage.width - this.width));
     this.y = -this.height;
     this.vx = this.vy = 0;
@@ -197,7 +235,7 @@ export class Pet {
   }
 
   /** Core states always; optional ones only when the sprite set has the animation. */
-  private has(state: PetState): boolean {
+  has(state: PetState): boolean {
     return this.sprites.animations[ANIMATION[state]] !== undefined;
   }
 
@@ -207,22 +245,59 @@ export class Pet {
       this.facing = this.facing === 1 ? -1 : 1;
     }
     if (state !== "climb") this.climbWall = null;
+    const from = this.state;
     this.state = state;
     this.stateTime = 0;
     this.effectTimer = 0;
     this.stateDuration =
       state === "happy" ? HAPPY_DURATION
       : state === "chase" ? CHASE_DURATION
-      : state === "dizzy" ? DIZZY_DURATION
-      : state === "stretch" ? this.animLength("stretch")
-      : state === "fall" || state === "drag" || state === "seek" || state === "climb" ? Infinity
+      : state === "dizzy" ? (from === "spin" ? SPIN_DIZZY : DIZZY_DURATION)
+      : state === "stretch" || state === "yawn" ? this.animLength(state)
+      : state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" ? Infinity
       : rand(...DURATION[state]);
+    this.yawnPending = state === "sit" && !this.engaged && this.stateDuration > YAWN_AFTER && this.has("yawn") && Math.random() < YAWN_CHANCE;
     if (state === "fly") {
       this.flyBaseY = this.y;
       this.flyHeight = rand(1, 2.5) * this.height;
       this.flyWave = Math.random() < 0.5 ? 0 : rand(0.15, 0.35) * this.height;
     }
-    this.animator.play(ANIMATION[state]);
+    this.play(ANIMATION[state]);
+  }
+
+  get facing(): 1 | -1 {
+    return this.dir;
+  }
+
+  /** Quay đầu tại chỗ: khung không nằm giữa lưới nên lật ngang làm hình nhảy sang bên; dời x để bù. */
+  set facing(f: 1 | -1) {
+    if (f === this.dir) return;
+    const frame = this.animator.frame;
+    const shift = GROUNDED_ANIMS.has(this.animator.name) ? this.visibleCenter(frame, this.dir) - this.visibleCenter(frame, f) : 0;
+    this.dir = f;
+    this.x += Math.round(shift) * this.scale;
+  }
+
+  /**
+   * Đổi animation. Giữa hai dáng đứng trên mặt đỡ thì dời x để tâm phần hình nhìn thấy đứng yên:
+   * khung sit, idle... của một loài không vẽ cùng chỗ trong lưới, đổi dáng trông như pet nhảy ngang.
+   */
+  private play(name: AnyAnimationName): void {
+    const prev = this.animator.name;
+    if (name === prev) return;
+    const anim = this.sprites.animations[name];
+    if (anim && GROUNDED_ANIMS.has(prev) && GROUNDED_ANIMS.has(name) && this.sprites.animations[prev]) {
+      const shift = this.visibleCenter(this.animator.frame, this.dir) - this.visibleCenter(anim.frames[0], this.dir);
+      this.x += Math.round(shift) * this.scale;
+    }
+    this.animator.play(name);
+  }
+
+  /** Tâm x phần hình nhìn thấy của khung, tính bằng ô sprite từ mép trái khi vẽ. */
+  private visibleCenter(frame: Frame, facing: 1 | -1): number {
+    const b = frameBounds(frame);
+    const c = b.x + b.width / 2;
+    return facing === 1 ? c : this.sprites.width - c;
   }
 
   private animLength(name: AnyAnimationName): number {
@@ -231,9 +306,13 @@ export class Pet {
   }
 
   private nextState(): PetState {
+    if (this.engaged) return "idle";
     if ((this.state === "sleep" || this.state === "lie") && this.has("stretch")) return "stretch";
+    if (this.state === "spin") return this.has("dizzy") ? "dizzy" : "idle";
     const from = this.state as keyof typeof NEXT;
-    const next = pickWeighted(NEXT[from].filter(([s]) => this.has(s)));
+    const next = pickWeighted(
+      NEXT[from].filter(([s]) => this.has(s) && (s !== "spin" || TAIL_CHASERS.has(this.config.kind)) && (s !== "dig" || this.onFloor)),
+    );
     return next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
   }
 
@@ -245,6 +324,7 @@ export class Pet {
 
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
   startDrag(p: Point): void {
+    this.interrupt();
     this.enter("drag");
     this.vx = this.vy = 0;
     this.squashAmp = 0;
@@ -271,6 +351,7 @@ export class Pet {
   /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
   pat(effects: Effects): void {
     if (this.busy) return;
+    this.interrupt();
     if (this.state !== "chase") this.enter("happy");
     this.emitHeart(effects);
   }
@@ -278,19 +359,21 @@ export class Pet {
   /** Double-click: follow the cursor along the ground for a while; again to stop. */
   toggleChase(): void {
     if (this.busy) return;
+    this.interrupt();
     this.enter(this.state === "chase" ? "idle" : "chase");
   }
 
   /** Menu chuột phải: ngủ ngay, hoặc thức dậy (vươn vai nếu có). */
   toggleSleep(): void {
     if (this.busy) return;
+    this.interrupt();
     if (this.state === "sleep" || this.state === "lie") this.enter(this.has("stretch") ? "stretch" : "idle");
     else this.enter("sleep");
   }
 
   /** Free to react to another pet (awake, on the ground, not busy with the user). */
   get sociable(): boolean {
-    return this.state === "idle" || this.state === "walk" || this.state === "run" || this.state === "sit";
+    return !this.engaged && (this.state === "idle" || this.state === "walk" || this.state === "run" || this.state === "sit");
   }
 
   /** Meet another pet: turn toward it and sit happily. */
@@ -310,6 +393,7 @@ export class Pet {
 
   /** A treat was dropped: run to it as soon as the pet is on the ground. */
   goEat(food: Point): void {
+    this.interrupt();
     this.food = food;
   }
 
@@ -337,6 +421,88 @@ export class Pet {
 
   get centerX(): number {
     return this.x + this.width / 2;
+  }
+
+  get feetY(): number {
+    return this.y + this.height;
+  }
+
+  // ---- PetManager điều khiển khi pet đang trong tương tác ---------------------
+
+  /**
+   * Người dùng can thiệp: rời tương tác (manager thấy `engaged` tắt thì hủy tương tác).
+   * State chỉ manager mới kết thúc được thì đổi về state tự do.
+   */
+  interrupt(): void {
+    if (!this.engaged) return;
+    this.engaged = false;
+    this.bearer = null;
+    if (this.state === "ride") {
+      this.vx = this.vy = 0;
+      this.enter("fall");
+    } else if (this.stateDuration === Infinity && this.state !== "fall" && this.state !== "drag") {
+      this.enter("idle");
+    }
+  }
+
+  /** Vào state do manager chọn; hết `duration` thì về idle chờ manager. */
+  perform(state: PetState, duration = Infinity): void {
+    this.enter(state);
+    this.stateDuration = duration;
+  }
+
+  /** Rời tương tác, sống tiếp theo bảng NEXT. */
+  release(state: PetState = "idle"): void {
+    this.engaged = false;
+    this.bearer = null;
+    if (state === "fall") this.vx = this.vy = 0;
+    this.enter(state);
+  }
+
+  faceTo(x: number): void {
+    this.facing = x >= this.centerX ? 1 : -1;
+  }
+
+  /** Đi (hoặc chạy) tới tâm x; tới mép mặt đỡ thì đứng lại chứ không bước hụt. */
+  walkTo(x: number, running = false): void {
+    this.target = x;
+    this.running = running;
+    if (this.state !== "approach") this.enter("approach");
+    this.faceTo(x);
+  }
+
+  get arrived(): boolean {
+    return this.state === "approach" && Math.abs(this.target - this.centerX) < 1;
+  }
+
+  /** Nhảy theo đường rơi tự do. */
+  leap(vx: number, vy: number): void {
+    this.vx = vx;
+    this.vy = vy;
+    this.spawning = this.dizzyPending = false;
+    if (Math.abs(vx) > 1) this.facing = vx > 0 ? 1 : -1;
+    this.enter("fall");
+  }
+
+  /** Nhảy lên lưng `bearer` rồi ngồi đó, đi theo nó. */
+  hopOnto(bearer: Pet): void {
+    this.bearer = bearer;
+    this.hopFrom = { x: this.x, y: this.y };
+    this.hopTime = 0.4 + Math.abs(bearer.centerX - this.centerX) / 500;
+    this.faceTo(bearer.centerX);
+    this.enter("ride");
+    this.animator.play("fall");
+  }
+
+  /** Đã ngồi yên trên lưng (xong cú nhảy). */
+  get riding(): boolean {
+    return this.state === "ride" && this.stateTime >= this.hopTime;
+  }
+
+  /** Bong bóng biểu cảm trên đầu; mỗi pet chỉ một cái. */
+  say(effects: Effects, text: string, life = 1.2): void {
+    const b = this.visibleBounds;
+    effects.bubble(this.id, b.x + b.width / 2, b.y - 2, text, this.fxSize, life);
   }
 
   private emitHeart(effects: Effects): void {
@@ -370,15 +536,18 @@ export class Pet {
     if (this.state === "fall") return this.updateFall(dt, stage, effects, maxX);
     if (this.state === "fly") return this.updateFly(dt, stage, effects, maxX);
     if (this.state === "climb") return this.updateClimb(dt);
+    if (this.state === "ride") return this.updateRide();
 
     // Grounded. If the surface moved away (window moved/closed, resize), start falling.
     const ground = this.groundAt(this.centerX, stage, STEP_UP);
     if (this.y < ground - 2) {
+      this.interrupt();
       this.enter("fall");
       return;
     }
     this.y = ground;
     const floorY = this.y + this.height;
+    this.onFloor = floorY >= stage.height - 1;
     if (this.food && this.state !== "seek" && this.state !== "dizzy") this.enter("seek");
 
     if (this.state === "seek" && this.food) {
@@ -386,7 +555,8 @@ export class Pet {
     } else if (this.state === "walk" || this.state === "run") {
       let x = this.x + this.facing * this.moveSpeed(this.state === "run") * dt;
       const lead = this.facing === 1 ? this.width : 0;
-      const wall = this.has("climb") ? wallAhead(this.x + lead, x + lead, this.facing, floorY, this.height) : null;
+      // đang trong tương tác: không leo tường, tới mép thì luôn quay đầu
+      const wall = this.has("climb") && !this.engaged ? wallAhead(this.x + lead, x + lead, this.facing, floorY, this.height) : null;
       if (wall && Math.random() < WINDOW_CLIMB_CHANCE) {
         this.x = wall.x - lead;
         this.startWindowClimb(wall);
@@ -394,19 +564,29 @@ export class Pet {
       }
       if (x <= 0 || x >= maxX) {
         x = clamp(x, 0, maxX);
-        if (this.has("climb") && Math.random() < CLIMB_CHANCE) {
+        if (this.has("climb") && !this.engaged && Math.random() < CLIMB_CHANCE) {
           this.x = x;
           this.startClimb(stage);
           return;
         }
         this.facing = x <= 0 ? 1 : -1;
-      } else if (this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2 && Math.random() < EDGE_TURN_CHANCE) {
+      } else if (this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2 && (this.engaged || Math.random() < EDGE_TURN_CHANCE)) {
         // tới mép: một lần tung xúc xắc, không quay đầu thì frame sau bước hụt và rơi
         x = this.x;
         this.facing = this.facing === 1 ? -1 : 1;
       }
       this.x = x;
       if (this.state === "run") this.runDust(dt, effects, floorY);
+    } else if (this.state === "approach") {
+      this.updateApproach(dt, stage, effects, floorY, maxX);
+    } else if (this.state === "sit" && this.yawnPending && this.stateTime >= YAWN_AFTER) {
+      this.enter("yawn");
+    } else if (this.state === "dig" && (this.effectTimer -= dt) <= 0) {
+      this.effectTimer = DIG_DUST_PERIOD;
+      effects.dust(this.centerX, floorY, 1, this.facing);
+    } else if (this.state === "spin" && (this.effectTimer -= dt) <= 0) {
+      this.effectTimer = SPIN_FLIP;
+      if (this.stateTime > SPIN_FLIP) this.facing = this.facing === 1 ? -1 : 1;
     } else if (this.state === "chase") {
       this.updateChase(dt, effects, cursor, floorY, maxX);
     } else if (this.state === "happy") {
@@ -551,6 +731,40 @@ export class Pet {
     if (step > 0.5) this.runDust(dt, effects, floorY);
   }
 
+  private updateApproach(dt: number, stage: Stage, effects: Effects, floorY: number, maxX: number): void {
+    const dx = this.target - this.centerX;
+    if (Math.abs(dx) < 1) {
+      this.play("idle");
+      return;
+    }
+    this.facing = dx > 0 ? 1 : -1;
+    this.play(this.running ? "run" : "walk");
+    const step = Math.min(Math.abs(dx), this.moveSpeed(this.running) * dt);
+    const x = clamp(this.x + this.facing * step, 0, maxX);
+    if (this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2) return;
+    this.x = x;
+    if (this.running) this.runDust(dt, effects, floorY);
+  }
+
+  /** Nhảy cung lên lưng con cõng, rồi bám theo đỉnh phần hình nhìn thấy của nó. */
+  private updateRide(): void {
+    const b = this.bearer;
+    if (!b) return;
+    const vb = b.visibleBounds;
+    const goal = { x: vb.x + vb.width / 2 - this.width / 2, y: b.backY + b.scale - this.height };
+    const k = Math.min(1, this.stateTime / this.hopTime);
+    if (k < 1) {
+      const arc = 4 * k * (1 - k) * this.height;
+      this.x = this.hopFrom.x + (goal.x - this.hopFrom.x) * k;
+      this.y = this.hopFrom.y + (goal.y - this.hopFrom.y) * k - arc;
+      return;
+    }
+    this.animator.play("sit");
+    this.facing = b.facing;
+    this.x = goal.x;
+    this.y = goal.y;
+  }
+
   private runDust(dt: number, effects: Effects, floorY: number): void {
     if ((this.effectTimer -= dt) > 0) return;
     this.effectTimer = 0.12;
@@ -561,12 +775,12 @@ export class Pet {
     const dx = cursor ? cursor.x - this.centerX : 0;
     const dist = Math.abs(dx);
     if (dist < CHASE_STOP_DISTANCE) {
-      this.animator.play("sit");
+      this.play("sit");
       return;
     }
     const running = dist > CHASE_RUN_DISTANCE;
     this.facing = dx > 0 ? 1 : -1;
-    this.animator.play(running ? "run" : "walk");
+    this.play(running ? "run" : "walk");
     const step = Math.min(dist, this.moveSpeed(running) * dt);
     this.x = clamp(this.x + this.facing * step, 0, maxX);
     if (running) this.runDust(dt, effects, floorY);
@@ -618,6 +832,15 @@ export class Pet {
     const width = Math.ceil(this.width / sy);
     const height = Math.round(this.height * sy);
     return { x: Math.floor(x + (this.width - width) / 2), y: y + this.height - height, width, height };
+  }
+
+  /** y màn hình của mép trên phần hình ở cột giữa thân: chỗ con khác ngồi lên lưng. */
+  get backY(): number {
+    const frame = this.animator.frame;
+    const b = frameBounds(frame);
+    const col = Math.floor(b.x + b.width / 2);
+    const top = frame.findIndex((row) => row[col] !== ".");
+    return this.y + (top < 0 ? b.y : top) * this.scale;
   }
 
   /** Screen-space box around the visible pixels of the current frame (mirrored when facing left). */

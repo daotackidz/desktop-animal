@@ -80,6 +80,7 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
     e.preventDefault();
     const pet = manager.petAt(point(e));
     if (!pet || press || pet.busy) return;
+    pet.interrupt();
     openPetMenu(pet, manager).catch((err) => console.error(err));
   });
 

@@ -344,6 +344,10 @@ input[type="color"] {
   justify-content: flex-end;
 }
 
+.general {
+  font-size: 13px;
+}
+
 .autostart-toggle {
   display: flex;
   align-items: center;

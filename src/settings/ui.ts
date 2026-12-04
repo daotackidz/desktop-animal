@@ -17,6 +17,7 @@ export interface SettingsActions {
   resetColors(pet: PetConfig): void;
   setScale(pet: PetConfig, scale: number): void;
   setSpeed(pet: PetConfig, speed: number): void;
+  setLiveliness(level: number): void;
 }
 
 type Child = Node | string | false | null | undefined;
@@ -54,6 +55,7 @@ const PREVIEW_CYCLE: readonly AnimationName[] = ["idle", "walk", "run", "sit", "
 const PREVIEW_STEP_MS = 2500;
 const THUMB_PIXEL = 1;
 const FULL_TITLE = `Tối đa ${LIMITS.maxPets} thú cưng`;
+const LIVELINESS_LABELS = ["Ít", "Vừa", "Nhiều"];
 
 /** DOM for the settings window. Methods rebuild their region; controls only call back into `actions`. */
 export class SettingsUi {
@@ -68,6 +70,7 @@ export class SettingsUi {
   private readonly addWrap = h("div", { className: "add-wrap" }, this.addBtn);
   private popover: HTMLElement | null = null;
   private readonly toastEl = h("div", { className: "toast", hidden: true });
+  private readonly generalEl = h("div", { className: "general" });
   private full = false;
 
   constructor(root: HTMLElement, private readonly actions: SettingsActions) {
@@ -93,6 +96,7 @@ export class SettingsUi {
           ),
           this.listEl,
           this.addWrap,
+          this.generalEl,
           h("div", { className: "autostart-slot" }),
           this.toastEl,
         ),
@@ -127,6 +131,14 @@ export class SettingsUi {
       pet
         ? this.editor(pet)
         : h("div", { className: "empty-state", textContent: "Chọn một thú cưng để chỉnh sửa, hoặc thêm thú cưng mới." }),
+    );
+  }
+
+  /** Cài đặt chung cho mọi pet. */
+  renderGeneral(liveliness: number): void {
+    const { min, max } = LIMITS.liveliness;
+    this.generalEl.replaceChildren(
+      this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
     );
   }
 

@@ -199,40 +199,69 @@ function puffBody(cx: number, cy: number, rx: number, ry: number, ruff: number):
   return whole(g);
 }
 
-/** Ngón chân thu dưới bụng, chỉ ló đầu ngón. */
-function tucked(x: number): Part {
-  return whole(put(layer(), [[x, FLOOR], [x + 1, FLOOR], [x + 4, FLOOR], [x + 5, FLOOR]], "y"));
+/** Đầu nhìn thẳng 24x20: nửa trái soi gương, mỏ nhỏ chúc xuống giữa mặt (part riêng có viền). */
+function headFront(x: number, y: number, { eyes = "open", beak = "shut" }: Face): Part[] {
+  const g = grid(24, 20);
+  put(g, ellipse(12, 10.8, 10.2, 8.9, 2.2), "b");
+  put(g, polygon([[9.5, 3.5], [10.5, 0], [12, 2.2], [13.5, 0], [14.5, 3.5]]), "b");
+  shade(g);
+  for (const row of g) for (let i = 0; i < 12; i++) row[23 - i] = row[i];
+  put(g, ellipse(12, 15.4, 7.5, 4.2), "a", true);
+  put(g, [[11, 2], [12, 2]], "s", true);
+  put(g, [[3, 14], [4, 14], [19, 14], [20, 14]], "p", true);
+  stamp(g, EYE[eyes], 5, 7);
+  stamp(g, EYE[eyes], 14, 7);
+  const b = grid(6, 4);
+  if (beak === "open") stamp(b, ["yyyyyy", "pppppp", "pppppp", ".yyyy."], 0, 0);
+  else stamp(b, [".yyyy.", "..yy.."], 0, 0);
+  return [part(g, x, y), part(b, x + 9, y + 12)];
+}
+
+/** Soi nửa trái lưới sang nửa phải (dáng ngồi chính diện). */
+function symmetric(g: Grid): Grid {
+  for (const row of g) for (let x = 0; x < W / 2; x++) row[W - 1 - x] = row[x];
+  return g;
 }
 
 interface Rest extends Face {
-  /** Nhịp thở: thân phồng thêm, đầu nhô lên. */
+  /** Nhịp thở: thân bè thêm 1px hai bên; đầu và đáy đứng yên. */
   breath?: number;
+  /** Chỉ đầu lắc ngang (dizzy). */
   sway?: number;
-  ruff?: number;
+  /** Chóp đuôi khẽ lay. */
   tailA?: number;
-  hdy?: number;
+  /** Thay đầu nhìn thẳng bằng các part khác (rỉa cánh). */
+  headParts?: Part[];
+  /** Cánh phải (người xem) xoè nhẹ ra. */
+  lift?: number;
 }
-/** Ngồi xù lông: thân tròn chạm đất, chân thu lại, đầu rúc vào cổ, cánh xếp, đuôi chúc xuống. */
-function perch({ breath = 0, sway = 0, ruff = 0, tailA = 165, hdy = 0, ...face }: Rest): Frame {
-  const cx = 22 + sway;
-  const ry = 8.6 + breath * 0.4;
-  const cy = FLOOR + 0.5 - ry;
+/** Ngồi chính diện: thân tròn xù chạm đất, hai cánh ôm hai bên, ngón chân ló dưới bụng, đuôi chĩa ra một bên. */
+function perch({ breath = 0, sway = 0, tailA = 150, headParts, lift = 0, ...face }: Rest): Frame {
+  const cy = 27.5;
+  const g = layer();
+  put(g, ellipse(24, cy, 12 + breath * 0.6, 10, 2.1), "b");
+  shade(g);
+  put(g, ellipse(24, cy + 2.5, 7.5, 7), "a", true);
+  const toes = put(layer(), [[19, FLOOR], [20, FLOOR], [21, FLOOR]], "y");
+  const left = wing([15, cy - 5], 98, 12, 4);
+  const right = wing([32, cy - 5], 82 - lift * 40, 12, 4 + lift * 0.5);
   return compose(W, H, [
-    tail([cx - 10, cy + 2], tailA, 8),
-    puffBody(cx, cy, 12.5 + breath * 0.4, ry, ruff),
-    tucked(cx - 1),
-    wing([cx + 3, cy - 2], 168, 12, 4.5),
-    ...head(16 + sway * 2, 6 - breath + hdy, face),
+    tail([16, cy + 6], tailA, 8),
+    whole(symmetric(g)),
+    whole(symmetric(toes)),
+    left,
+    right,
+    ...(headParts ?? headFront(12 + sway, 2, face)),
   ]);
 }
 
 const SIT: Rest[] = [
-  {}, { breath: 1 }, { breath: 1, ruff: 1 }, { ruff: 1 }, { eyes: "happy" }, { eyes: "happy", breath: 1 }, { breath: 1, tailA: 172 }, { tailA: 160 },
-  { eyes: "blink" }, { breath: 1 }, { breath: 1, ruff: 1, hdy: 1 }, { hdy: 1, ruff: 1 },
+  {}, {}, { breath: 1 }, { breath: 1 }, {}, {}, { tailA: 156 }, { tailA: 156 },
+  {}, { breath: 1 }, { breath: 1 }, { eyes: "blink" }, {}, {}, { eyes: "happy" }, { eyes: "happy", breath: 1 },
 ];
 const sit = SIT.map((p) => perch(p));
 
-const dizzy = [0, 1, 0, -1].map((s, i) => perch({ sway: s, eyes: "dizzy", beak: i % 2 ? "open" : "shut", ruff: i }));
+const dizzy = [0, 1, 0, -1].map((s, i) => perch({ sway: s, eyes: "dizzy", beak: i % 2 ? "open" : "shut" }));
 
 // Rúc đầu ra sau vào lông lưng: thân tròn xù, đầu lật ngược gối lên lưng, ngực phập phồng.
 const sleep = [0, 1, 2, 1].map((b) => {
@@ -366,6 +395,21 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
   ]);
 });
 
+// Ngáp khi ngồi: nhắm mắt, há mỏ to rồi khép lại.
+const yawn = ([
+  {},
+  { eyes: "blink" },
+  { eyes: "sleep", beak: "open", breath: 1 },
+  { eyes: "sleep", beak: "open", breath: 1 },
+  { eyes: "blink" },
+  {},
+] as Rest[]).map((p) => perch(p));
+
+// Rỉa cánh: đầu quay nghiêng sang cánh phải, mỏ chúc xuống chạm lông cánh, cánh xoè nhẹ; mỏ trượt lên xuống.
+const groom = ([[7, 1, "happy"], [8, 0.9, "sleep"], [9, 0.8, "happy"], [8, 0.9, "sleep"]] as [number, number, Eyes][]).map(([y, lift, eyes]) =>
+  perch({ lift, headParts: head(18, y, { eyes, beak: "down" }) }),
+);
+
 const bird: PetSpriteSet = {
   kind: "bird",
   name: "Chim",
@@ -388,6 +432,8 @@ const bird: PetSpriteSet = {
     tumble: { frames: tumble, fps: 12, loop: true },
     fly: { frames: fly, fps: 12, loop: true },
     climb: { frames: climb, fps: 8, loop: true },
+    yawn: { frames: yawn, fps: 5, loop: false },
+    groom: { frames: groom, fps: 4, loop: true },
   },
 };
 export default bird;

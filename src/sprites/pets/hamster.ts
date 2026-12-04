@@ -164,39 +164,109 @@ const run = RUN.map(([by, brx, bry, feet], f) =>
   pose({ by, brx, bry, hx: 31, hy: by - 4.5, feet, ears: "back", eyes: f === 1 ? "lid" : "open", mouth: "open" }),
 );
 
-/** Ngồi dựng trên chân sau, 2 tay chụm trước ngực. */
-interface Sit extends Face {
-  sway?: number;
-  /** Tay: nâng lên (px). */
-  lift?: number;
-  tilt?: number;
-  bob?: number;
-}
-function sitFrame({ sway = 0, lift = 0, tilt = 0, bob = 0, ...face }: Sit, extra: Part[] = [], over: Part[] = []): Frame {
-  const sx = 21 + sway;
-  const [farEar, body, nearEar] = blob({ b: [sx, 31 + bob * 0.5, 10, 7.8 - bob * 0.5], h: [sx + 1.5, 19 + bob], tilt, belly: [sx + 5, 30.5 + bob * 0.5, 4.5, 6.5], ...face });
-  // Đùi sau gập tròn phía sau, ngồi bệt trên mặt đất; bàn chân sau hồng chìa ra trước.
-  const thigh = layer();
-  put(thigh, ellipse(sx - 3.5, 34.2, 6, 4.4), "b");
-  shade(thigh);
-  const feet = layer();
-  put(feet, ellipse(sx + 3.5, 37.6, 3.4, 1.3), "p");
-  put(feet, [[sx + 6, 37], [sx + 7, 38]], "p");
-  // Hai tay ôm trước ngực: tay gần 'b', bàn tay xa chỉ ló chóp hồng phía trên.
-  const arm = layer();
-  put(arm, stroke([[sx + 4, 28 + bob], [sx + 6, 29 + bob - lift]], 2), "b");
-  put(arm, [[sx + 4, 27 + bob]], "l", true);
-  put(arm, ellipse(sx + 7.6, 29.2 + bob - lift, 1.3, 1.3), "p");
-  put(arm, [[sx + 8, 27 + bob - lift]], "p");
-  return compose(W, H, [farEar, body, whole(feet), whole(thigh), ...extra, whole(arm), ...over, nearEar]);
+// Mặt nhìn thẳng: mắt hạt cườm 4x4, miệng canh giữa trục x = 24.
+const FEYE: Record<Eyes, string[]> = {
+  open: [".ee.", "ewwe", "ewee", ".ee."],
+  blink: ["....", "....", "oooo", "...."],
+  happy: ["....", ".oo.", "o..o", "...."],
+  sleep: ["....", "o..o", ".oo.", "...."],
+  wide: [".oo.", "owwo", "oweo", ".oo."],
+  lid: ["oooo", "eeee", "ewee", ".ee."],
+  dizzy: ["o..o", ".oo.", ".oo.", "o..o"],
+};
+const FMOUTH: Record<Mouth, string[]> = {
+  w: ["o..o", ".oo."],
+  chew: [".oo.", "o..o"],
+  nib: [".oo.", ".oo."],
+  open: [".oo.", "oppo", ".oo."],
+  yawn: [".oooo.", "owppwo", "oppppo", "oppppo", ".oooo."],
+};
+
+/** Đầu hamster nhìn thẳng, tâm (24 + dx, 17.5 + dy): tai tròn, má phúng phính, mõm sáng. */
+function frontHead({ eyes = "open", ears = "up", mouth = "w", cheek = 0 }: Face, dx = 0, dy = 0): Part[] {
+  const cx = 24 + dx;
+  const earAt = (x: number, y: number, rx: number, ry: number): Part => {
+    const g = layer();
+    put(g, ellipse(x, y, rx, ry), "b");
+    shade(g);
+    put(g, ellipse(x, y + 0.4, rx - 1.3, ry - 1.3), "p", true);
+    return whole(g);
+  };
+  const back = ears === "back";
+  const tw = ears === "twitch" ? 1 : 0;
+  const g = layer();
+  put(g, ellipse(cx, 17.5 + dy, 10.5, 8.5, 2.1), "b");
+  put(g, ellipse(cx, 21 + dy, 11.5 + cheek, 5 + cheek * 0.6), "b");
+  shade(g);
+  put(g, ellipse(cx, 22.2 + dy, 6.5 + cheek, 3.6 + cheek * 0.5), "a", true);
+  put(g, [[cx - 9 - cheek, 20 + dy], [cx - 8 - cheek, 20 + dy], [cx + 7 + cheek, 20 + dy], [cx + 8 + cheek, 20 + dy]], "p", true);
+  put(g, [[cx - 1, 20 + dy], [cx, 20 + dy]], "p");
+  stamp(g, FMOUTH[mouth], cx - FMOUTH[mouth][0].length / 2, 21 + dy);
+  stamp(g, FEYE[eyes], cx - 7, 15 + dy);
+  stamp(g, FEYE[eyes], cx + 3, 15 + dy);
+  return [
+    earAt(cx - 8.5 - (back ? 1.5 : 0), 10.5 + dy + (back ? 2 : 0), 3.4, back ? 2.6 : 3.2),
+    earAt(cx + 8.5 + (back ? 1.5 : 0) + tw, 10.5 + dy + (back ? 2 : 0) - tw, 3.4, back ? 2.6 : 3.2),
+    whole(g),
+  ];
 }
 
-// Ngồi: thở (ngực nhô 1px), hít mũi, xoa tay, chớp mắt, giật tai.
+interface Sit extends Face {
+  /** Thở: ngực nở 1px. */
+  br?: number;
+  hdx?: number;
+  hdy?: number;
+  /** Hai tay nâng lên (px). */
+  lift?: number;
+  /** Đặt tay ở điểm khác (trái, phải). */
+  hands?: [Point, Point];
+}
+/** Ngồi chính diện: đùi sau tròn hai bên, bàn chân hồng ló ở đáy, hai tay ôm trước ngực, đầu to trên ngực. */
+function sitFrame({ br = 0, hdx = 0, hdy = 0, lift = 0, hands, ...face }: Sit, extra: Part[] = [], over: Part[] = []): Frame {
+  const hind = layer();
+  put(hind, ellipse(14.5, 34, 5, 4.5), "b");
+  put(hind, ellipse(33.5, 34, 5, 4.5), "b");
+  shade(hind);
+  const feet = layer();
+  put(feet, ellipse(13.5, 37.8, 2.8, 1.2), "p");
+  put(feet, ellipse(34.5, 37.8, 2.8, 1.2), "p");
+  const g = layer();
+  put(g, ellipse(24, 31 - br * 0.5, 10 + br * 0.5, 7.5 + br * 0.5, 2.1), "b");
+  shade(g);
+  put(g, ellipse(24, 32, 6.5, 5.8), "a", true);
+  const [hl, hr] = hands ?? [[22, 28 - lift], [26, 28 - lift]];
+  const arm = layer();
+  put(arm, stroke([[18, 27], hl], 2), "b");
+  put(arm, stroke([[29, 27], hr], 2), "b");
+  shade(arm);
+  put(arm, ellipse(hl[0] + 0.5, hl[1] + 0.5, 1.5, 1.4), "p");
+  put(arm, ellipse(hr[0] + 0.5, hr[1] + 0.5, 1.5, 1.4), "p");
+  return compose(W, H, [whole(hind), whole(g), whole(feet), ...frontHead(face, hdx, hdy), ...extra, whole(arm), ...over]);
+}
+
+// Ngồi: đầu/thân đứng yên; thở bằng ngực, chớp mắt, giật tai, xoa tay thưa.
 const SIT: Sit[] = [
-  {}, { bob: -1 }, { bob: -1, tilt: -1 }, {}, { tilt: -1 }, { bob: -1 }, { bob: -1, lift: 1 }, { lift: 2, eyes: "happy" }, { lift: 1, eyes: "happy" },
-  {}, { bob: -1 }, { bob: -1, eyes: "blink" }, {}, { ears: "twitch" }, { bob: -1, ears: "twitch" }, {},
+  {}, {}, { br: 1 }, { br: 1 }, { br: 1 }, {}, {}, {}, { br: 1 }, { br: 1, eyes: "blink" }, { br: 1 }, {},
+  {}, {}, { br: 1 }, { br: 1 }, { br: 1, ears: "twitch" }, {}, {}, { lift: 1 }, { br: 1, lift: 1 }, { br: 1 }, { br: 1 }, {},
 ];
 const sit = SIT.map((s) => sitFrame(s));
+
+// Ngáp: hé miệng → ngửa đầu há to, nhắm mắt, tai cụp → khép miệng.
+const YAWN: Sit[] = [
+  {}, { eyes: "blink", mouth: "open" }, { eyes: "sleep", mouth: "yawn", ears: "back", hdy: -1, br: 1 },
+  { eyes: "sleep", mouth: "yawn", ears: "back", hdy: -1, br: 1 }, { eyes: "blink", mouth: "chew" }, {},
+];
+const yawn = YAWN.map((s) => sitFrame(s));
+
+// Rửa mặt: hai tay xoa má lên xuống so le, mắt nhắm tít.
+const groom = [0, 1, 2, 1].map((k) =>
+  sitFrame({
+    eyes: k === 2 ? "blink" : "happy",
+    mouth: k === 1 ? "chew" : "w",
+    hdy: 1,
+    hands: [[16 + (k === 1 ? 1 : 0), 21 - (k === 0 ? 2 : 0)], [31 - (k === 1 ? 1 : 0), 21 - (k === 2 ? 2 : 0)]],
+  }),
+);
 
 /** Hạt hướng dương: vỏ đen sọc trắng, nghiêng. */
 function seed(x: number, y: number, len = 6): Part {
@@ -213,8 +283,8 @@ const EAT: [number, Mouth, number, boolean][] = [
 ];
 const eat = EAT.map(([cheek, mouth, l, held], i) =>
   sitFrame(
-    { cheek, mouth, lift: 2 + l, eyes: !held || cheek > 2 ? "happy" : "open" },
-    held ? [seed(30, 20 - l, 6 - (i % 2))] : [],
+    { cheek, mouth, lift: 4 + l, eyes: !held || cheek > 2 ? "happy" : "open" },
+    held ? [seed(22, 19 - l, 6 - (i % 2))] : [],
   ),
 );
 
@@ -301,7 +371,22 @@ const stretch = [
   pose({}),
 ];
 
-const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "w", ears: i % 2 ? "twitch" : "up" }));
+const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ hdx: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "w", ears: i % 2 ? "twitch" : "up" }));
+
+/** Đào: đứng, mông nhô cao, đầu cúi sát đất, hai tay trước cào xen kẽ. */
+const SCRAPE: [Point, Point][] = [[[40, FLOOR], [33, 36]], [[37, 35], [36, FLOOR]], [[33, 36], [40, FLOOR]], [[36, FLOOR], [37, 35]]];
+const dig = SCRAPE.map(([near, far], k) => {
+  const [farEar, body, nearEar] = blob({ b: [17, 22.5 + (k % 2) * 0.5, 10, 8], h: [31, 28.5], tilt: 1, eyes: "happy", ears: "back", mouth: k % 2 ? "chew" : "w" });
+  return compose(W, H, [
+    farEar,
+    foot(true, [14, 27], [13, FLOOR]),
+    foot(false, [11, 28], [10, FLOOR]),
+    body,
+    foot(true, [32, 32], far),
+    foot(false, [30, 33], near),
+    nearEar,
+  ]);
+});
 
 /** Cục bông cuộn tròn 20x20 (tai, chân hồng gom lại), xoay 90° mỗi frame. */
 const BALL = (() => {
@@ -371,6 +456,9 @@ const hamster: PetSpriteSet = {
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
     climb: { frames: climb, fps: 8, loop: true },
+    yawn: { frames: yawn, fps: 5, loop: false },
+    groom: { frames: groom, fps: 4, loop: true },
+    dig: { frames: dig, fps: 8, loop: true },
   },
 };
 export default hamster;

@@ -6,7 +6,7 @@ const H = 40;
 
 type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "dizzy";
 type Ears = "up" | "flop" | "back" | "flat" | "twitch";
-type Mouth = "w" | "chew" | "open";
+type Mouth = "w" | "chew" | "open" | "yawn";
 
 // Mắt 5x6 nhìn nghiêng: 2 điểm sáng 'w'.
 const EYE: Record<Eyes, string[]> = {
@@ -22,6 +22,7 @@ const MOUTH: Record<Mouth, [number, number, string[]]> = {
   w: [19, 12, ["..o", ".o.", "o.."]],
   chew: [19, 12, [".o", "o."]],
   open: [18, 12, [".oo", "opo", ".oo"]],
+  yawn: [17, 12, [".ooo.", "owppo", "opppo", "opppo", "oppwo", ".ooo."]],
 };
 // Góc nghiêng (độ, âm = ngả ra sau) của tai xa, tai gần.
 const EARS: Record<Ears, [number, number]> = {
@@ -203,32 +204,140 @@ const IDLE: Pose[] = [
 ];
 const idle = IDLE.map((p) => hop(p));
 
-/** Ngồi kiểu thỏ: đùi sau tròn phía sau, lưng gù dựng chéo lên, hai chân trước chống thẳng xuống. */
-function upright(face: Face, { br = 0, sway = 0, tail = 0 } = {}): Frame {
-  const g = layer();
-  put(g, ellipse(14, 31.5 - br * 0.5, 9, 7 + br * 0.5), "b");
-  put(g, tilted(22 + sway * 0.5, 25.5 - br, 7.5, 11, 32), "b");
-  shade(g);
-  put(g, tilted(27 + sway * 0.5, 28.5 - br, 3, 7, 25), "a", true);
-  // Nếp đùi sau: cung tối tách đùi khỏi thân.
-  put(g, stroke([[20, 34], [20, 30], [17, 27], [13, 26]], 1).filter(([x, y]) => g[y]?.[x] !== "."), "s");
-  return compose(W, H, [
-    paw(31 + sway, 28 - br, 32 + sway, 36, true),
-    whole(g),
-    foot(8, 37, 21, 37),
-    puff(5.5 + tail, 31),
-    ...head(face, 19 + sway, 11 - br),
-    paw(29 + sway, 29 - br, 29 + sway, 36),
-  ]);
-}
-// Ngồi: thở (ngực nhô 1px), khịt mũi, giật tai, chớp mắt, vẫy đuôi bông.
-const SIT: [Face, number, number][] = [
-  [{}, 0, 0], [{ sniff: true }, 0, 0], [{}, 1, 0], [{ sniff: true }, 1, 0], [{}, 0, 1], [{ ears: "twitch" }, 0, 0],
-  [{}, 0, 0], [{ sniff: true }, 1, 0], [{ eyes: "blink" }, 1, 0], [{}, 0, 0], [{ sniff: true }, 0, -1], [{ eyes: "happy" }, 1, 0],
-];
-const sit = SIT.map(([f, br, tail]) => upright(f, { br, tail }));
+// Mặt nhìn thẳng: mắt 4x5, miệng canh giữa trục x = 24.
+const FEYE: Record<Eyes, string[]> = {
+  open: [".ee.", "ewwe", "ewee", "eeee", ".ee."],
+  blink: ["....", "....", "....", "oooo", "...."],
+  happy: ["....", ".oo.", "o..o", "....", "...."],
+  sleep: ["....", "....", "o..o", ".oo.", "...."],
+  wide: [".oo.", "owwo", "oweo", "owwo", ".oo."],
+  dizzy: ["o..o", ".oo.", ".oo.", "o..o", "...."],
+};
+const FMOUTH: Record<Mouth, string[]> = {
+  w: ["o..o", ".oo."],
+  chew: [".oo.", "o..o"],
+  open: [".oo.", "oppo", ".oo."],
+  yawn: [".oooo.", "owppwo", "oppppo", "oppppo", ".oooo."],
+};
+// Góc nghiêng tai trái, tai phải (độ, dương = ngả sang phải).
+const FEARS: Record<Ears, [number, number]> = {
+  up: [-9, 9],
+  twitch: [-9, 30],
+  flop: [-9, 95],
+  back: [-30, 30],
+  flat: [-65, 65],
+};
 
-const dizzy = [0, 1, 0, -1].map((s, i) => upright({ eyes: "dizzy", ears: i % 2 ? "flop" : "back", mouth: "open" }, { sway: s }));
+/** Tai dựng nhìn thẳng, gốc tại (rx, ry). */
+function frontEar(rx: number, ry: number, deg: number): Part {
+  const a = (deg * Math.PI) / 180;
+  const [cx, cy] = [rx + Math.sin(a) * 6, ry - Math.cos(a) * 6];
+  const g = layer();
+  put(g, tilted(cx, cy, 2.6, 6.6, deg), "b");
+  shade(g);
+  put(g, tilted(cx + Math.sin(a) * 0.4, cy + 0.6, 1.1, 4.8, deg), "p", true);
+  return whole(g);
+}
+
+/** Đầu thỏ nhìn thẳng, tâm (24 + dx, 19 + dy). */
+function frontHead({ eyes = "open", ears = "up", mouth = "w" }: Face, dx = 0, dy = 0): Part[] {
+  const [l, r] = FEARS[ears];
+  const g = layer();
+  put(g, ellipse(24 + dx, 18.5 + dy, 9.5, 7.6), "b");
+  put(g, ellipse(24 + dx, 21 + dy, 10.5, 5), "b");
+  shade(g);
+  put(g, ellipse(24 + dx, 22.5 + dy, 4, 3), "a", true);
+  put(g, [[15 + dx, 21 + dy], [16 + dx, 21 + dy], [31 + dx, 21 + dy], [32 + dx, 21 + dy]], "p", true);
+  put(g, [[23 + dx, 20 + dy], [24 + dx, 20 + dy]], "p");
+  stamp(g, FMOUTH[mouth], 24 + dx - FMOUTH[mouth][0].length / 2, 21 + dy);
+  stamp(g, FEYE[eyes], 17 + dx, 14 + dy);
+  stamp(g, FEYE[eyes], 27 + dx, 14 + dy);
+  return [frontEar(20 + dx, 13 + dy, l), frontEar(28 + dx, 13 + dy, r), whole(g)];
+}
+
+/** Chân trước chống thẳng từ ngực xuống đất; `hand` = điểm cuối khi giơ lên. */
+function frontPaw(x: number, hand?: Point): Part {
+  const [fx, fy] = hand ?? [x, 37];
+  const g = layer();
+  put(g, stroke([[hand ? x + 2 : x, 29], [fx, fy]], 3), "b");
+  put(g, hand ? ellipse(fx + 0.5, fy + 0.5, 2.4, 2) : ellipse(fx + 0.5, fy + 0.6, 2.1, 1.4), "b");
+  shade(g);
+  return whole(g);
+}
+
+interface Seat {
+  /** Thở: ngực nở 1px. */
+  br?: number;
+  /** Lệch đầu (ngang, dọc). */
+  hdx?: number;
+  hdy?: number;
+  /** Chân trước phải giơ lên tới điểm này. */
+  hand?: Point;
+}
+/** Ngồi chính diện: đùi sau tròn hai bên, bàn chân sau ló ở đáy, hai chân trước song song, đầu to trên ngực. */
+function upright(face: Face, { br = 0, hdx = 0, hdy = 0, hand }: Seat = {}, extra: Part[] = []): Frame {
+  const hind = layer();
+  put(hind, ellipse(15, 33.5, 5.5, 5), "b");
+  put(hind, ellipse(33, 33.5, 5.5, 5), "b");
+  shade(hind);
+  const feet = layer();
+  put(feet, ellipse(12.5, 37.6, 3.4, 1.4), "b");
+  put(feet, ellipse(35.5, 37.6, 3.4, 1.4), "b");
+  shade(feet);
+  put(feet, [[10, 38], [12, 38], [35, 38], [37, 38]], "a", true);
+  const g = layer();
+  put(g, ellipse(24, 31.5 - br * 0.5, 8.5 + br * 0.5, 7 + br * 0.5), "b");
+  shade(g);
+  put(g, ellipse(24, 30.5 - br * 0.5, 4.5 + br * 0.5, 5.5), "a", true);
+  return compose(W, H, [whole(hind), whole(g), whole(feet), frontPaw(20), ...(hand ? [] : [frontPaw(27)]), ...frontHead(face, hdx, hdy), ...(hand ? [frontPaw(27, hand)] : []), ...extra]);
+}
+// Ngồi: đầu/thân đứng yên; thở bằng ngực, chớp mắt và giật tai thưa.
+const SIT: [Face, number][] = [
+  [{}, 0], [{}, 0], [{}, 1], [{}, 1], [{}, 1], [{}, 0], [{}, 0], [{ eyes: "blink" }, 0], [{}, 1], [{}, 1], [{}, 1], [{}, 0],
+  [{}, 0], [{}, 0], [{}, 1], [{ ears: "twitch" }, 1], [{}, 1], [{}, 0], [{}, 0], [{}, 0], [{}, 1], [{}, 1], [{ eyes: "blink" }, 1], [{}, 0],
+];
+const sit = SIT.map(([f, br]) => upright(f, { br }));
+
+// Ngáp: hé miệng → ngửa đầu há to, nhắm mắt, tai ngả → khép miệng.
+const YAWN: [Face, number][] = [
+  [{}, 0], [{ eyes: "blink", mouth: "open" }, 0], [{ eyes: "sleep", mouth: "yawn", ears: "back" }, -1],
+  [{ eyes: "sleep", mouth: "yawn", ears: "back" }, -1], [{ eyes: "blink", mouth: "chew" }, 0], [{}, 0],
+];
+const yawn = YAWN.map(([f, hdy], i) => upright(f, { hdy, br: i === 2 || i === 3 ? 1 : 0 }));
+
+/** Lưỡi hồng thè ra liếm bàn chân giơ sát miệng. */
+const tongue = (pts: Point[]): Part => whole(put(layer(), pts, "p"));
+const groom = [0, 1, 2, 1].map((k) =>
+  upright(
+    { eyes: k === 2 ? "blink" : "happy", mouth: k ? "open" : "w" },
+    { hdy: 1, hand: [27, 25 - (k === 2 ? 1 : 0)] },
+    k ? [tongue(([[25, 23], [25, 24], [26, 24], [26, 23]] as Point[]).slice(0, k + 1))] : [],
+  ),
+);
+
+const dizzy = [0, 1, 0, -1].map((s, i) => upright({ eyes: "dizzy", ears: i % 2 ? "flop" : "back", mouth: "open" }, { hdx: s }));
+
+/** Đào: đứng, mông nhô cao, đầu cúi sát đất, hai chân trước cào xen kẽ. */
+const SCRAPE: [Point, Point][] = [[[42, 37], [34, 36]], [[39, 34], [37, 37]], [[34, 36], [42, 37]], [[37, 37], [39, 34]]];
+const dig = SCRAPE.map(([near, far], k) => {
+  const g = layer();
+  put(g, ellipse(15, 19, 9.5, 7.5), "b");
+  put(g, tilted(25, 25, 6.5, 10, -58), "b");
+  shade(g);
+  put(g, ellipse(27, 31.5, 5, 2.5), "a", true);
+  const shin = (x: number, far: boolean) => whole((far ? darken : (v: Grid) => v)(shade(put(layer(), stroke([[x, 22], [x - 1, 36]], 4), "b"))));
+  return compose(W, H, [
+    shin(20, true),
+    foot(18, 37, 25, 37, true),
+    whole(g),
+    shin(17, false),
+    foot(15, 37, 22, 37),
+    puff(6, 13.5 + (k % 2)),
+    ...head({ eyes: "happy", ears: "back", mouth: k % 2 ? "chew" : "w" }, 20, 13),
+    paw(33, 29, far[0] + 1, far[1], true),
+    paw(31, 30, near[0], near[1]),
+  ]);
+});
 
 /** Ngủ cuộn tròn kiểu bánh mì: lưng gù tròn, đầu rúc xuống, tai ép dọc lưng; ngực phập phồng. */
 const sleep = [0, 1, 1, 0].map((b) => {
@@ -370,6 +479,9 @@ const rabbit: PetSpriteSet = {
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
     climb: { frames: climb, fps: 8, loop: true },
+    yawn: { frames: yawn, fps: 5, loop: false },
+    groom: { frames: groom, fps: 4, loop: true },
+    dig: { frames: dig, fps: 8, loop: true },
   },
 };
 export default rabbit;

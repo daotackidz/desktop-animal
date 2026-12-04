@@ -237,55 +237,127 @@ const run = Array.from({ length: 6 }, (_, f) =>
   }),
 );
 
-/** Đùi sau gập tròn, bàn chân đặt phẳng trước đùi. */
-function haunch(c: Point, far = false): Part {
+// Mặt nhìn thẳng: miệng canh giữa trục x = 24.
+const FMOUTH: Record<Mouth, string[]> = {
+  smile: ["o....o", ".oooo."],
+  chew: [".oo.", "o..o"],
+  open: [".oooo.", "owppwo", ".oooo."],
+  puff: [".oo.", ".oo."],
+  fire: [".oooo.", "oyyyyo", ".oooo."],
+  yawn: [".oooo.", "owppwo", "opyypo", "oppppo", ".oooo."],
+};
+
+/** Đầu chibi nhìn thẳng, tâm (24 + dx, 13 + dy): sừng, vây tai hai bên, mõm tròn có 2 lỗ mũi. */
+function frontHead({ eyes = "open", mouth = "smile" }: Face, dx = 0, dy = 0): Part[] {
+  const cx = 24 + dx;
+  const cy = 13 + dy;
+  const hn = layer();
+  put(hn, polygon([[cx - 8, cy - 5], [cx - 11, cy - 12.5], [cx - 4, cy - 7]]), "a");
+  put(hn, polygon([[cx + 8, cy - 5], [cx + 11, cy - 12.5], [cx + 4, cy - 7]]), "a");
   const g = layer();
-  put(g, ellipse(c[0], c[1], 5.6, 4.6), "b");
-  put(g, ellipse(c[0] + 5, FLOOR - 0.6, 3.4, 1.6), "b");
+  put(g, ellipse(cx, cy, 11.5, 9, 2.3), "b");
+  put(g, polygon([[cx - 11, cy - 1], [cx - 15, cy - 5], [cx - 11.5, cy + 3]]), "b");
+  put(g, polygon([[cx + 11, cy - 1], [cx + 15, cy - 5], [cx + 11.5, cy + 3]]), "b");
+  put(g, ellipse(cx, cy + 5.5, 6.5, 4), "b");
   shade(g);
-  put(g, [[c[0] + 7, FLOOR], [c[0] + 8, FLOOR]], "w", true);
-  if (far) darken(g);
+  put(g, [[cx - 2, cy - 7], [cx + 1, cy - 7], [cx - 1, cy - 6], [cx, cy - 6]], "s", true);
+  put(g, [[cx - 2, cy + 3], [cx + 1, cy + 3]], "o", true);
+  put(g, [[cx - 10, cy + 4], [cx - 9, cy + 4], [cx + 8, cy + 4], [cx + 9, cy + 4]], "p", true);
+  stamp(g, FMOUTH[mouth], cx - FMOUTH[mouth][0].length / 2, cy + 5);
+  stamp(g, EYE[eyes], cx - 9, cy - 3);
+  stamp(g, EYE[eyes], cx + 4, cy - 3);
+  return [whole(hn), whole(g)];
+}
+
+const flip = (p: Part): Part => ({ ...p, px: p.px.map((r) => [...r].reverse().join("")) });
+
+/** Tay trước: chống thẳng xuống đất, hoặc giơ tới `hand` (vuốt 'w' chĩa lên). */
+function frontArm(x: number, hand?: Point): Part {
+  const g = layer();
+  if (hand) {
+    put(g, stroke([[x + (x < 24 ? -2 : 2), 29], hand], 3), "b");
+    put(g, ellipse(hand[0] + 0.5, hand[1] + 0.5, 2.2, 1.9), "b");
+    shade(g);
+    put(g, [[hand[0] - 1, hand[1] - 1], [hand[0] + 1, hand[1] - 1], [hand[0] + 2, hand[1]]], "w");
+    return whole(g);
+  }
+  put(g, stroke([[x, 28], [x, 37]], 3), "b");
+  put(g, ellipse(x + 0.5, 37.6, 2.1, 1.4), "b");
+  shade(g);
+  put(g, [[x - 1, 38], [x + 1, 38]], "w", true);
   return whole(g);
 }
 
 interface SitPose extends Face {
-  sway?: number;
-  /** Thở: ngực/đầu nhô lên 1px. */
+  /** Thở: ngực nở 1px. */
   br?: number;
+  hdx?: number;
+  hdy?: number;
   /** Chóp đuôi vẫy. */
   flick?: number;
-  hold?: Part[];
+  /** Giơ tay phải tới điểm này. */
+  hand?: Point;
+  /** Giơ cả hai tay (trái, phải). */
+  both?: [Point, Point];
 }
-/** Ngồi trên đùi sau: thân dựng chéo, hai tay chống thẳng xuống đất, đuôi vòng ra trước chân. */
-function sitFrame({ sway = 0, br = 0, flick = 0, hold, ...face }: SitPose, hand?: Point, extra: Part[] = []): Frame {
-  const cx = 20 + sway;
-  const cy = 29 - br;
-  const sh: Point = [cx + 5, cy - 3];
-  const reach: Point = hand ?? [3, FLOOR - 1 - sh[1]];
+/** Ngồi chính diện: đùi sau tròn hai bên, bàn chân có vuốt ló ở đáy, hai tay chống giữa thân, cánh nhỏ ló sau vai, đuôi vòng ra bên phải. */
+function sitFrame({ br = 0, hdx = 0, hdy = 0, flick = 0, hand, both, ...face }: SitPose, extra: Part[] = []): Frame {
+  const wl = wing([17, 24], 222, 10);
+  const hind = layer();
+  put(hind, ellipse(15, 33.5, 5.5, 5), "b");
+  put(hind, ellipse(33, 33.5, 5.5, 5), "b");
+  shade(hind);
+  const feet = layer();
+  put(feet, ellipse(12.5, 37.6, 3.4, 1.4), "b");
+  put(feet, ellipse(35.5, 37.6, 3.4, 1.4), "b");
+  shade(feet);
+  put(feet, [[10, 38], [12, 38], [14, 38], [33, 38], [35, 38], [37, 38]], "w", true);
+  const g = layer();
+  put(g, ellipse(24, 31 - br * 0.5, 8.5 + br * 0.5, 7.5 + br * 0.5, 2.2), "b");
+  shade(g);
+  put(g, ellipse(24, 30.5, 4.5, 6.5), "a", true);
+  for (const y of [27, 30, 33]) for (let x = 21; x <= 26; x++) if (g[y][x] === "a") g[y][x] = "l";
+  const [l, r] = both ?? [undefined, hand];
   return compose(W, H, [
-    wing([cx - 2, cy - 7], 245, 12, true),
-    arm([sh[0] + 2, sh[1] - 1], [sh[0] + 3 + reach[0], sh[1] - 1 + reach[1] + (hand ? 0 : 1)], true),
-    spikes([[cx - 6, cy - 5, 210], [cx - 8.5, cy - 1, 190]]),
-    ...tail([[cx - 8, 33], [cx - 13, 35.5], [cx - 1, 36], [cx + 12, 35 - flick]]),
-    haunch([cx - 2, 33], true),
-    body(cx, cy, 8, 8.5),
-    haunch([cx - 5, 32.5]),
-    wing([cx - 4, cy - 6], 225, 12),
-    ...(hold ?? []),
-    ...head(12 + sway * 2, 2 - br, face),
-    arm(sh, [sh[0] + reach[0], sh[1] + reach[1]]),
+    wl,
+    flip(wl),
+    ...tail([[30, 35], [37, 37], [42, 35.5], [44, 31 - flick]]),
+    whole(hind),
+    whole(g),
+    whole(feet),
+    ...(l ? [] : [frontArm(18)]),
+    ...(r ? [] : [frontArm(29)]),
+    ...frontHead(face, hdx, hdy),
     ...extra,
+    ...(l ? [frontArm(18, l)] : []),
+    ...(r ? [frontArm(29, r)] : []),
   ]);
 }
 
-// Ngồi: thở, vẫy chóp đuôi, chớp mắt, cười.
+// Ngồi: đầu/thân đứng yên; thở bằng ngực, chớp mắt, vẫy chóp đuôi thưa.
 const SIT: SitPose[] = [
-  {}, { br: 1 }, { br: 1, flick: 1 }, { flick: 2 }, { flick: 1 }, { br: 1 }, { br: 1, eyes: "blink" }, {},
-  { eyes: "happy" }, { br: 1, eyes: "happy" }, { br: 1, eyes: "happy", mouth: "open" }, {}, { flick: 1 }, { br: 1, flick: 2 }, { br: 1, mouth: "chew" }, {},
+  {}, {}, { br: 1 }, { br: 1 }, { br: 1 }, {}, {}, {}, { br: 1 }, { br: 1, eyes: "blink" }, { br: 1 }, {},
+  {}, { flick: 1 }, { br: 1, flick: 1 }, { br: 1 }, { br: 1 }, {}, {}, { eyes: "happy" }, { br: 1, eyes: "happy" }, { br: 1 }, { br: 1 }, {},
 ];
 const sit = SIT.map((f) => sitFrame(f));
 
-const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "smile", flick: i % 2 }));
+// Ngáp: hé miệng → ngửa đầu há to lộ đốm lửa, nhắm mắt → khép miệng.
+const YAWN: SitPose[] = [
+  {}, { eyes: "blink", mouth: "open" }, { eyes: "sleep", mouth: "yawn", hdy: -1, br: 1 },
+  { eyes: "sleep", mouth: "yawn", hdy: -1, br: 1 }, { eyes: "blink", mouth: "chew" }, {},
+];
+const yawn = YAWN.map((f) => sitFrame(f));
+
+/** Lưỡi hồng thè ra liếm móng vuốt giơ sát miệng. */
+const tongue = (pts: Point[]): Part => whole(put(layer(), pts, "p"));
+const groom = [0, 1, 2, 1].map((k) =>
+  sitFrame(
+    { eyes: k === 2 ? "blink" : "happy", mouth: k ? "open" : "smile", hdy: 1, hand: [27, 24 - (k === 2 ? 1 : 0)] },
+    k ? [tongue(([[24, 22], [25, 22], [24, 23], [25, 23], [26, 23]] as Point[]).slice(0, k * 2 + 1))] : [],
+  ),
+);
+
+const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ hdx: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "smile", flick: i % 2 }));
 
 /** Ngủ cuộn tròn: lưng gù, cánh khép như chăn, đuôi quấn vòng ra trước làm gối cho cằm; ngực phập phồng. */
 const sleep = [0, 1, 2, 1].map((b) => {
@@ -360,7 +432,7 @@ function apple(x: number, y: number, bite: number): Part[] {
 }
 const EAT: [number, Mouth, number][] = [[0, "open", 0], [1, "chew", 1], [0, "chew", 1], [1, "chew", 1], [0, "open", 1], [1, "chew", 2], [0, "chew", 2], [1, "chew", 2]];
 const eat = EAT.map(([d, mouth, bite], i) =>
-  sitFrame({ mouth, eyes: i === 0 || i === 4 ? "open" : "happy" }, [1, 1 - d], apple(32, 26 - d, bite)),
+  sitFrame({ mouth, eyes: i === 0 || i === 4 ? "open" : "happy", both: [[19, 26 - d], [27, 26 - d]] }, apple(24, 25 - d, bite)),
 );
 
 // Phun một đốm lửa nhỏ: hít vào → phồng má → phụt lửa → tắt dần.
@@ -485,6 +557,8 @@ const dragon: PetSpriteSet = {
     tumble: { frames: tumble, fps: 12, loop: true },
     fly: { frames: fly, fps: 12, loop: true },
     climb: { frames: climb, fps: 8, loop: true },
+    yawn: { frames: yawn, fps: 5, loop: false },
+    groom: { frames: groom, fps: 4, loop: true },
   },
 };
 export default dragon;
