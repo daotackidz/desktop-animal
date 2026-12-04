@@ -20,6 +20,7 @@ export interface SettingsActions {
   setLiveliness(level: number): void;
   setTalk(patch: Partial<TalkOptions>): void;
   setPotty(on: boolean): void;
+  setEvents(patch: Partial<Pick<AppConfig, "events" | "weather">>): void;
 }
 
 export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
@@ -140,7 +141,7 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean): void {
+  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather">): void {
     const { min, max } = LIMITS.liveliness;
     const lang = h(
       "select",
@@ -151,7 +152,10 @@ export class SettingsUi {
     const viOnly = talk.talkLang === "vi";
     this.generalEl.replaceChildren(
       this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
+      h("p", { className: "hint", textContent: "Cũng ảnh hưởng tới sự kiện bất ngờ." }),
       this.toggle("Cho pet đi vệ sinh", potty, (on) => this.actions.setPotty(on)),
+      this.toggle("Sự kiện bất ngờ trên màn hình", fx.events, (on) => this.actions.setEvents({ events: on })),
+      this.toggle("Hiệu ứng thời tiết (mưa, tuyết, lá rơi)", fx.weather, (on) => this.actions.setEvents({ weather: on }), !fx.events),
       this.toggle("Cho pet nói chuyện", talk.talk, (on) => this.actions.setTalk({ talk: on })),
       this.field("Ngôn ngữ lời thoại", lang),
       this.toggle("Nhắc nghỉ ngơi, uống nước", talk.reminders, (on) => this.actions.setTalk({ reminders: on })),

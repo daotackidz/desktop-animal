@@ -204,6 +204,8 @@ export class Pet {
   private climbWall: Wall | null = null;
   /** PetManager đặt khi pet vào một tương tác; thao tác của người dùng xóa cờ này để manager hủy tương tác. */
   engaged = false;
+  /** Đang bị UFO nhấc: bị người dùng kéo thì cờ này tắt (startDrag), UFO bỏ cuộc. */
+  abducted = false;
   /** approach: tâm x cần đi tới. */
   private target = 0;
   private running = false;
@@ -398,6 +400,7 @@ export class Pet {
 
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
   startDrag(p: Point): void {
+    this.abducted = false;
     this.interrupt();
     this.events.push(this.state === "sleep" || this.state === "lie" ? "dragSleeping" : "drag");
     this.hops = 0;

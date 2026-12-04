@@ -3,6 +3,8 @@ import type { Point, Rect } from "../core/clickThrough";
 import { floorBelow } from "../core/platforms";
 import type { Stage } from "../core/stage";
 import { Effects } from "../effects/effects";
+import { EventDirector } from "../events/director";
+import type { EventId } from "../events/scene";
 import { GroundItems, type GroundItem } from "../effects/groundItems";
 import { spriteCache } from "../sprites/spriteCache";
 import { GRAVITY, Pet } from "./pet";
@@ -98,11 +100,19 @@ export class PetManager {
   readonly speech: SpeechDirector;
   readonly ground = new GroundItems();
   readonly potty: PottyDirector;
+  readonly events: EventDirector;
 
   constructor(private readonly stage: Stage) {
     this.effects = new Effects(stage);
     this.speech = new SpeechDirector(this.effects);
     this.potty = new PottyDirector(stage, this.effects, this.ground, this.speech);
+    this.events = new EventDirector({
+      stage,
+      effects: this.effects,
+      speech: this.speech,
+      pets: () => this.pets,
+      blocked: () => this.interactions.some((ix) => ix.kind === "butterfly"),
+    });
   }
 
   /**
@@ -130,6 +140,7 @@ export class PetManager {
       this.speech.adopt(pet);
     }
     this.potty.configure(config.potty);
+    this.events.configure({ events: config.events, weather: config.weather, level: config.liveliness });
     this.speech.configure(
       { talk: config.talk, lang: config.talkLang, reminders: config.reminders, online: config.onlineLines, level: config.liveliness },
       config.pets.map((p) => p.id),
@@ -157,6 +168,7 @@ export class PetManager {
     this.feeding();
     this.interact(dt);
     this.potty.step(dt, this.clock, this.pets);
+    this.events.update(dt, this.clock, cursor);
     this.speech.update(dt, this.clock, this.pets, cursor);
     this.effects.update(dt);
     this.ground.update(dt);
@@ -274,6 +286,7 @@ export class PetManager {
     if ((this.scanTimer -= dt) > 0) return;
     this.scanTimer = SCAN_PERIOD;
     this.potty.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
+    this.events.scan(this.clock);
     this.scan();
   }
 
@@ -553,7 +566,8 @@ export class PetManager {
     const fx = this.effects.clusters();
     // vật thể sàn: vùng riêng, vẽ dưới pet; không có thì không tạo mảng mới
     const ground = this.ground.items;
-    const areas: Area[] = ground.length === 0 ? fx : [...ground, ...fx];
+    const scene = this.events.areas;
+    const areas: Area[] = ground.length === 0 && scene.length === 0 ? fx : [...ground, ...scene, ...fx];
 
     const dirty: Rect[] = [];
     const redraw = new Set<Pet>();
@@ -594,7 +608,9 @@ export class PetManager {
     const { ctx } = this.stage;
     for (const r of dirty) ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
     if (ground.length > 0) this.ground.draw(ctx, ground.filter((c) => redrawFx.has(c)));
+    for (const a of scene) if (a.under && redrawFx.has(a)) a.draw(ctx);
     for (const pet of order) if (redraw.has(pet)) pet.draw(this.stage);
+    for (const a of scene) if (!a.under && redrawFx.has(a)) a.draw(ctx);
     this.effects.draw(ctx, fx.filter((c) => redrawFx.has(c)).flatMap((c) => c.items));
     this.drawn = new Map(order.map((pet, i) => [pet, now[i]]));
     this.drawnFx = new Map(areas.map((c) => [c.key, redrawFx.has(c) ? c.rect : this.drawnFx.get(c.key)!]));
@@ -620,7 +636,19 @@ export class PetManager {
 
   get hitboxes(): Rect[] {
     const boxes = [...this.pets.map((p) => p.hitbox), ...this.effects.bubbleRects];
-    return this.ground.hitRects.length === 0 ? boxes : boxes.concat(this.ground.hitRects);
+    const extra = this.events.hitRects;
+    const withGround = this.ground.hitRects.length === 0 ? boxes : boxes.concat(this.ground.hitRects);
+    return extra.length === 0 ? withGround : withGround.concat(extra);
+  }
+
+  /** Bấm vào vật thể của sự kiện đang chạy (hộp quà, xe tuần lộc, UFO). */
+  eventClick(p: Point): boolean {
+    return this.events.click(p);
+  }
+
+  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
+  event(id: EventId | null = null, index?: number): boolean {
+    return this.events.trigger(id, index === undefined ? undefined : this.pets[index]);
   }
 
   /** Chất thải dưới điểm `p` (để click dọn). */

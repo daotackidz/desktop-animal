@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -354,10 +354,75 @@ fn list_windows() -> Vec<(Rect, bool)> {
     Vec::new()
 }
 
+/// Một ứng dụng toàn màn hình, trình chiếu hoặc chế độ không làm phiền đang chiếm màn hình:
+/// `SHQueryUserNotificationState` (tín hiệu Windows dùng để chặn thông báo), thêm so khớp cửa sổ
+/// foreground với màn hình làm dự phòng.
+#[cfg(windows)]
+fn fullscreen_busy() -> bool {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+        UI::{
+            Shell::SHQueryUserNotificationState,
+            WindowsAndMessaging::{
+                GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindowRect,
+                GetWindowThreadProcessId,
+            },
+        },
+    };
+
+    // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME
+    const BUSY_STATES: [i32; 4] = [2, 3, 4, 6];
+    unsafe {
+        let mut state = 0;
+        if SHQueryUserNotificationState(&mut state) == 0 && BUSY_STATES.contains(&(state as i32)) {
+            return true;
+        }
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() || hwnd == GetShellWindow() {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == std::process::id() {
+            return false;
+        }
+        let mut class = [0u16; 32];
+        let len = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+        let class = String::from_utf16_lossy(&class[..len]);
+        if class == "Progman" || class == "WorkerW" {
+            return false;
+        }
+        let mut window: RECT = std::mem::zeroed();
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if GetWindowRect(hwnd, &mut window) == 0 || GetMonitorInfoW(monitor, &mut info) == 0 {
+            return false;
+        }
+        let m = info.rcMonitor;
+        window.left <= m.left && window.top <= m.top && window.right >= m.right && window.bottom >= m.bottom
+    }
+}
+
+#[cfg(not(windows))]
+fn fullscreen_busy() -> bool {
+    false
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct BusyPayload {
+    busy: bool,
+}
+
+/// Dò trạng thái toàn màn hình ~0,45 s một lần (mỗi 3 chu kỳ của tracker).
+const BUSY_CHECK_TICKS: u32 = 3;
+
 /// Sends the visible top edges of other apps' windows to the overlay as "platforms"
 /// pets can stand on, only when they change.
 fn spawn_platform_tracker(app: AppHandle) {
     thread::spawn(move || {
+        let mut last_busy: Option<bool> = None;
         let mut last: Option<Vec<Platform>> = None;
         let mut last_walls: Option<Vec<Wall>> = None;
         let mut geometry = None;
@@ -378,6 +443,13 @@ fn spawn_platform_tracker(app: AppHandle) {
                 };
             }
             let reemit = ticks.is_multiple_of(PLATFORM_REEMIT_TICKS);
+            if ticks.is_multiple_of(BUSY_CHECK_TICKS) || reemit {
+                let busy = fullscreen_busy();
+                if reemit || last_busy != Some(busy) {
+                    let _ = window.emit("busy-changed", BusyPayload { busy });
+                    last_busy = Some(busy);
+                }
+            }
             ticks = ticks.wrapping_add(1);
             let Some((origin, size, scale)) = geometry else {
                 continue;
@@ -438,6 +510,18 @@ fn feed(app: &AppHandle) {
     }
 }
 
+/// Gọi một sự kiện bất ngờ trên overlay (`None` = ngẫu nhiên).
+fn trigger_event(app: &AppHandle, id: Option<&str>) {
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+        let _ = window.emit("trigger-event", TriggerPayload { id: id.map(str::to_owned) });
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct TriggerPayload {
+    id: Option<String>,
+}
+
 const SUMMON_EVENT: &str = "summon";
 
 #[derive(Clone, Serialize)]
@@ -468,7 +552,18 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let summon_item = MenuItem::with_id(app, "summon", "Gọi thú cưng về", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &toggle, &quit])?;
+    let events = Submenu::with_items(
+        app,
+        "Gọi sự kiện",
+        true,
+        &[
+            &MenuItem::with_id(app, "event:random", "Ngẫu nhiên", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:sleigh", "Xe tuần lộc phát quà", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:snow", "Tuyết rơi", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:ufo", "UFO bắt cóc", true, None::<&str>)?,
+        ],
+    )?;
+    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &events, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
@@ -490,15 +585,17 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "summon" => summon_all(app),
             "toggle" => {
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-                    if window.is_visible().unwrap_or(false) {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.show();
-                    }
+                    let show = !window.is_visible().unwrap_or(false);
+                    let _ = if show { window.show() } else { window.hide() };
+                    let _ = window.emit("overlay-visible", show);
                 }
             }
             "quit" => app.exit(0),
-            _ => {}
+            other => {
+                if let Some(id) = other.strip_prefix("event:") {
+                    trigger_event(app, (id != "random").then_some(id));
+                }
+            }
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());

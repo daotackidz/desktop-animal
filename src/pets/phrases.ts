@@ -55,7 +55,9 @@ export const MOOD_LINES: Record<Exclude<MoodName, "normal" | "dizzy">, Lines> = 
 export type EventTopic =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "thrown" | "drag" | "summon" | "woken" | "wakeUp"
   | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick"
-  | "relieved" | "cleaned" | "disgust" | "zoomies" | "shake";
+  | "relieved" | "cleaned" | "disgust" | "zoomies" | "shake"
+  | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
+  | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -82,6 +84,17 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   disgust: { vi: ["Ai làm đây…", "Eo ơi!", "Né ra né ra…", "Hông phải em nha!"], en: ["Ew, who did this?", "Yuck!", "Not mine!"] },
   zoomies: { vi: ["Vèo vèo vèo!", "Không ai cản nổi!", "Chạy nè chạy nè!", "Tăng tốc nào!"], en: ["Zoom zoom!", "Can't stop me!", "Wheee!"] },
   shake: { vi: ["Rũ rũ rũ~", "Giũ lông xíu nè", "Phủi bụi cái đã", "Bông xù rồi nè!"], en: ["Shake shake~", "Fluff mode!", "Brrr~"] },
+  sleighSeen: { vi: ["Xe tuần lộc kìa!", "Ông già tuyết ơi!", "Quà từ trời rơi~"], en: ["Reindeer! Look!", "Santa, over here!", "Gifts from above!"] },
+  sleighClick: { vi: ["Thêm quà kìa!"], en: ["More gifts!"] },
+  giftOpen: { vi: ["Quà! Quà của tớ!", "Hộp này kêu leng keng…", "Ôi bất ngờ quá ♥", "Cảm ơn ông già Noel!"], en: ["Presents!", "Is that one mine?", "Best gift ever ♥", "Thanks, Santa!"] },
+  snowLove: { vi: ["Tuyết rơi kìa!", "Lạnh mà vui ghê!", "Bông tuyết ơi ♥"], en: ["Snow day!", "Wheee, snow!", "Catch a flake!"] },
+  snowHate: { vi: ["Lạnh run người…", "Ướt lông mất rồi", "Brr… vào nhà thôi"], en: ["Brrr, so cold…", "My feathers!", "Too chilly…"] },
+  ufoTaken: { vi: ["Á á á! Thả em ra!", "Cứu với! Bay rồi!", "Ai nhấc em đó?!"], en: ["Aaah! Put me down!", "Help! I'm flying!"] },
+  ufoBack: { vi: ["Phù… về tới rồi!", "Đĩa bay đó nha!", "Có quà vũ trụ nè!"], en: ["I'm back! Whoa…", "Aliens exist!", "Brought a souvenir!"] },
+  ufoRescued: { vi: ["Cảm ơn đã cứu em!", "Hú hồn luôn!"], en: ["You saved me!", "Phew, thanks!"] },
+  ufoWatch: { vi: ["Thả bạn tao ra!", "Đĩa bay đáng ghét!"], en: ["Hey, let go!", "Bad saucer!"] },
+  ufoScared: { vi: ["Ối! Chạy thôi!", "Người ngoài hành tinh!"], en: ["Run away!", "Aliens! Hide!"] },
+  ufoGreet: { vi: ["Bạn về rồi!", "Kể nghe nào!"], en: ["Welcome back!", "Tell us all!"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {

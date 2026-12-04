@@ -5,6 +5,7 @@ import { ClickThroughController } from "./core/clickThrough";
 import { initPlatforms, initWalls } from "./core/platforms";
 import { Stage } from "./core/stage";
 import { attachPetPointer } from "./pets/interaction";
+import type { EventId } from "./events/scene";
 import { PetManager } from "./pets/petManager";
 import { DEBUG } from "./pets/potty";
 
@@ -45,7 +46,7 @@ pets.sync(loadConfig());
 onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
 
 attachPetPointer(stage.canvas, pets, clickThrough);
-// thử nhanh trong devtools: pets.debug("poop" | "pee" | "zoomies" | "shake", chỉ số pet)
+// thử nhanh trong devtools: pets.debug("poop" | "pee" | "zoomies" | "shake", chỉ số pet), pets.event("sleigh" | "snow" | "ufo")
 if (DEBUG) Object.assign(window, { pets });
 window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.
@@ -76,6 +77,9 @@ clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
 initWalls().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
+listen<{ id: string | null }>("trigger-event", (e) => pets.event(e.payload.id as EventId | null)).catch((err) => console.error(err));
+listen<{ busy: boolean }>("busy-changed", (e) => pets.events.setBusy(e.payload.busy)).catch((err) => console.error(err));
+listen<boolean>("overlay-visible", (e) => pets.events.setHidden(!e.payload)).catch((err) => console.error(err));
 listen<SummonPayload>(SUMMON_EVENT, (e) => pets.summon(e.payload.id, dropX(e.payload.avoid))).catch((err) => console.error(err));
 refreshPrimaryCenter().catch((err) => console.error(err));
 frame();

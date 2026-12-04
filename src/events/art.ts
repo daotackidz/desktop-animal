@@ -259,3 +259,14 @@ function ufoFrame(frame: number): EventFrame {
 }
 
 export const UFO_FRAMES: readonly EventFrame[] = [0, 1, 2, 3].map(ufoFrame);
+
+// ---------- Bánh nhỏ 8x7 (đồ trong hộp quà) ----------
+export const CAKE: EventFrame = [
+  "..oooo..",
+  ".opwwpo.",
+  "oppppppo",
+  "onnnnnno",
+  "onNnnNno",
+  ".onnnno.",
+  "..oooo..",
+];

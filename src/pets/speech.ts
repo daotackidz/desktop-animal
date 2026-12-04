@@ -252,10 +252,17 @@ export class SpeechDirector {
   }
 
   /** Câu sự kiện: theo xác suất p_event, cooldown ngắn 8 giây mỗi pet, không bị giãn cách toàn màn hình chặn. */
-  private eventLine(pet: Pet, topic: EventTopic, dragOk = false): void {
+  private eventLine(pet: Pet, topic: EventTopic, dragOk = false, force = false): void {
     if (!this.settings.talk || this.clock < (this.eventCooldown.get(pet) ?? 0)) return;
-    if (Math.random() > LEVELS[this.settings.level].pEvent) return;
+    if (!force && Math.random() > LEVELS[this.settings.level].pEvent) return;
     this.queue(pet, this.draw(`ev:${topic}`, EVENT_LINES[topic]), AMBIENT.has(topic) ? "mood" : "event", { dragOk });
+  }
+
+  /** Sự kiện bất ngờ: cộng tâm trạng, rồi nói câu của `topic` (`force`: bỏ qua xác suất). */
+  react(pet: Pet, mood: MoodEvent | null, topic?: EventTopic, force = false): void {
+    if (mood) pet.mood.apply(mood, this.clock);
+    this.refresh(pet);
+    if (topic) this.eventLine(pet, topic, pet.state === "drag", force);
   }
 
   /** Chào nhau hoặc kết thúc êm một tương tác. */

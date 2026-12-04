@@ -3,7 +3,8 @@ import type { MoodName } from "./phrases";
 export type MoodEvent =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "nibble" | "thrown" | "dizzy" | "dragSleeping" | "woken"
   | "summon" | "social" | "butterfly" | "butterflyGone" | "climb" | "chase" | "cursorNear" | "bubbleClick"
-  | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake";
+  | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake"
+  | "gift" | "giftFood" | "festive" | "scared" | "rescued" | "wet";
 
 /** [vui, năng lượng, no, chán, bực, phấn khích] cộng ngay khi có sự kiện. */
 const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean?]> = {
@@ -30,6 +31,12 @@ const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean
   disgust: [0, 0, 0, 0, 3],
   zoomies: [5, -8, 0, -30, 0],
   shake: [0, 0, 0, 0, -5],
+  gift: [15, 0, 0, -30, 0, true],
+  giftFood: [15, 0, 10, -30, 0, true],
+  festive: [5, 0, 0, -15, 0],
+  scared: [-5, 0, 0, 0, 10],
+  rescued: [10, 0, 0, 0, -10, true],
+  wet: [-3, 0, 0, 0, 5],
 };
 
 const EXCITED_TIME = 15;

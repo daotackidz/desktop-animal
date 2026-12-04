@@ -43,6 +43,7 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
       manager.clean(waste);
       return;
     }
+    if (!pet && manager.eventClick(p)) return;
     if (!pet) {
       const owner = manager.effects.bubbleAt(p);
       if (owner) manager.speech.bubbleClicked(owner);
