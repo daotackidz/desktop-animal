@@ -4,7 +4,10 @@ import {
   LIMITS,
   loadConfig,
   newPetConfig,
+  onConfigChanged,
+  sanitizeConfig,
   saveConfig,
+  SELECT_PET_KEY,
   SUMMON_EVENT,
   uniqueName,
   type AppConfig,
@@ -26,9 +29,12 @@ let saveTimer: number | undefined;
 let removed: { pet: PetConfig; index: number } | null = null;
 let undoTimer: number | undefined;
 
+let lastSaved = "";
+
 function persistNow(): void {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
+  lastSaved = JSON.stringify(sanitizeConfig(config));
   saveConfig(config).catch((err: unknown) => console.error("Không lưu được cấu hình:", err));
 }
 
@@ -193,3 +199,25 @@ persistNow();
 window.addEventListener("pagehide", () => {
   if (saveTimer !== undefined) persistNow();
 });
+
+/** Chọn sẵn pet mà menu chuột phải của overlay yêu cầu (lúc mở cửa sổ hoặc khi đang mở). */
+function selectRequested(): void {
+  const id = localStorage.getItem(SELECT_PET_KEY);
+  if (id === null) return;
+  localStorage.removeItem(SELECT_PET_KEY);
+  if (!config.pets.some((p) => p.id === id)) return;
+  selectedId = id;
+  renderAll();
+}
+selectRequested();
+window.addEventListener("storage", (e) => {
+  if (e.key === SELECT_PET_KEY) selectRequested();
+});
+
+// Overlay cũng sửa cấu hình (vd. "Ẩn con này"); bỏ qua bản do chính cửa sổ này phát ra.
+onConfigChanged((next) => {
+  if (saveTimer !== undefined || JSON.stringify(next) === lastSaved) return;
+  config.pets = next.pets;
+  if (!selectedPet()) selectedId = config.pets[0]?.id ?? null;
+  renderAll();
+}).catch((err: unknown) => console.error(err));

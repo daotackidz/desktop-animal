@@ -97,6 +97,17 @@ export class PetManager {
     for (const pet of this.pets) pet.goEat({ x, y });
   }
 
+  /** Bánh chỉ cho một con: rơi ngay trước mặt nó, trên mặt nó đang đứng; các con khác không giành. */
+  feedPet(pet: Pet): void {
+    if (pet.busy) return;
+    const x = Math.min(this.stage.width - pet.width / 2, Math.max(pet.width / 2, pet.centerX + pet.facing * pet.width * 0.7));
+    const y = pet.y + pet.height;
+    this.effects.eatTreat();
+    for (const p of this.pets) p.forgetFood();
+    this.effects.dropTreat(x, y, pet.fxSize);
+    pet.goEat({ x, y });
+  }
+
   private feeding(): void {
     if (!this.effects.hasTreat) {
       for (const pet of this.pets) pet.forgetFood();

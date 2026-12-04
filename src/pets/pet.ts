@@ -281,6 +281,13 @@ export class Pet {
     this.enter(this.state === "chase" ? "idle" : "chase");
   }
 
+  /** Menu chuột phải: ngủ ngay, hoặc thức dậy (vươn vai nếu có). */
+  toggleSleep(): void {
+    if (this.busy) return;
+    if (this.state === "sleep" || this.state === "lie") this.enter(this.has("stretch") ? "stretch" : "idle");
+    else this.enter("sleep");
+  }
+
   /** Free to react to another pet (awake, on the ground, not busy with the user). */
   get sociable(): boolean {
     return this.state === "idle" || this.state === "walk" || this.state === "run" || this.state === "sit";

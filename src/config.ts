@@ -49,6 +49,8 @@ export function uniqueName(base: string, taken: readonly string[]): string {
 }
 
 const STORAGE_KEY = "desktop-animal.config.v1";
+/** Id pet mà cửa sổ cài đặt cần chọn sẵn (đặt từ menu chuột phải của pet). */
+export const SELECT_PET_KEY = "desktop-animal.select-pet";
 const CHANGED_EVENT = "config-changed";
 
 export function newPetConfig(kind: PetKind, name?: string): PetConfig {

@@ -423,6 +423,12 @@ fn show_settings(app: &AppHandle) {
     });
 }
 
+/// Mở cài đặt từ menu chuột phải của pet.
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
 /// Thả một món ăn xuống overlay (menu khay hoặc chạy lại app với `--feed`).
 fn feed(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
@@ -512,6 +518,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![open_settings])
         .setup(|app| {
             let window = app
                 .get_webview_window(OVERLAY_LABEL)

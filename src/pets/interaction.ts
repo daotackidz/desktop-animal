@@ -1,6 +1,7 @@
 import type { ClickThroughController, Point } from "../core/clickThrough";
 import type { Pet } from "./pet";
 import type { PetManager } from "./petManager";
+import { openPetMenu } from "./petMenu";
 
 const DRAG_THRESHOLD = 5; // px of movement before a press becomes a drag
 const VELOCITY_WINDOW_MS = 80; // throw velocity is measured over the last N ms
@@ -16,12 +17,13 @@ interface Press {
 /**
  * Mouse interaction with pets: click = pat (hearts), double-click = chase the cursor,
  * press-and-move = pick up by the scruff, release = throw with the pointer's velocity.
+ * Right-click = the pet's menu.
  */
 export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager, clickThrough: ClickThroughController): void {
   let press: Press | null = null;
   let lastClick: { pet: Pet; t: number } | null = null;
 
-  const point = (e: PointerEvent): Point => ({ x: e.clientX, y: e.clientY });
+  const point = (e: MouseEvent): Point => ({ x: e.clientX, y: e.clientY });
 
   const finishDrag = (current: Press, velocity: Point) => {
     current.pet.endDrag(velocity);
@@ -72,6 +74,13 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
       current.pet.pat(manager.effects);
       lastClick = { pet: current.pet, t: e.timeStamp };
     }
+  });
+
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const pet = manager.petAt(point(e));
+    if (!pet || press || pet.busy) return;
+    openPetMenu(pet, manager).catch((err) => console.error(err));
   });
 
   canvas.addEventListener("pointercancel", () => {
