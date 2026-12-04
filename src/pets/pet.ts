@@ -5,7 +5,7 @@ import type { Stage } from "../core/stage";
 import type { Effects } from "../effects/effects";
 import { Animator } from "../sprites/animator";
 import { SPRITE_SETS } from "../sprites/registry";
-import { frameBounds, spriteCache } from "../sprites/spriteCache";
+import { frameBounds, frameId, spriteCache } from "../sprites/spriteCache";
 import type { AnyAnimationName, Frame, PetSpriteSet } from "../sprites/types";
 
 export type PetState =
@@ -814,7 +814,7 @@ export class Pet {
   /** Changes whenever the pet would look different on screen. */
   get renderKey(): string {
     const { body, accent } = this.config.colors;
-    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${this.drawX}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
+    return `${frameId(this.animator.frame)}|${this.drawX}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
   }
 
   /** x khi vẽ, bám lưới pixel của sprite: đi chậm thì chỉ vẽ lại khi nhích đủ một ô. */

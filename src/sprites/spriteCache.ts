@@ -58,6 +58,21 @@ export interface FrameBounds {
   height: number;
 }
 
+const frameIds = new WeakMap<Frame, number>();
+const idsByContent = new Map<string, number>();
+
+/** Khung trùng pixel (kể cả của animation khác) dùng chung một id, để renderKey không đổi khi hình không đổi. */
+export function frameId(frame: Frame): number {
+  let id = frameIds.get(frame);
+  if (id === undefined) {
+    const content = frame.join("\n");
+    id = idsByContent.get(content) ?? idsByContent.size;
+    idsByContent.set(content, id);
+    frameIds.set(frame, id);
+  }
+  return id;
+}
+
 const boundsCache = new WeakMap<Frame, FrameBounds>();
 
 /** Tight bounding box of the non-transparent pixels of a frame, in sprite pixels. */

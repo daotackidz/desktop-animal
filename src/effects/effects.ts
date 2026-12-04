@@ -1,5 +1,12 @@
 import type { Stage } from "../core/stage";
 
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface Particle {
   kind: "dust" | "zzz" | "heart" | "star" | "treat" | "bubble" | "butterfly";
   x: number;
@@ -119,22 +126,30 @@ export class Effects {
     return this.particles.length > 0;
   }
 
-  /** Screen area covered by live particles (generously padded), or null when there are none. */
-  bounds(): { x: number; y: number; width: number; height: number } | null {
-    if (this.particles.length === 0) return null;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  /** Screen areas covered by live particles (generously padded); empty when there are none. */
+  bounds(): Box[] {
+    // hạt chồng lên nhau gộp chung một vùng; hạt ở xa nhau (Zzz của hai pet) thì tách vùng, khỏi xóa cả khoảng giữa
+    const boxes: Box[] = [];
     for (const p of this.particles) {
       // hearts/Z are drawn centered above (x, y) and grow with size
       const r =
         p.kind === "dust" ? p.size + 2
         : p.kind === "bubble" ? bubbleFont(p) * ((p.text ?? "").length * 0.5 + 2)
         : p.size * 9 + 4 + (p.radius ?? 0);
-      minX = Math.min(minX, p.x - r);
-      maxX = Math.max(maxX, p.x + r);
-      minY = Math.min(minY, p.y - r);
-      maxY = Math.max(maxY, p.y + r);
+      const b = { x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r };
+      const hit = boxes.find((o) => o.x <= b.x + b.width && b.x <= o.x + o.width && o.y <= b.y + b.height && b.y <= o.y + o.height);
+      if (!hit) {
+        boxes.push(b);
+        continue;
+      }
+      const right = Math.max(hit.x + hit.width, b.x + b.width);
+      const bottom = Math.max(hit.y + hit.height, b.y + b.height);
+      hit.x = Math.min(hit.x, b.x);
+      hit.y = Math.min(hit.y, b.y);
+      hit.width = right - hit.x;
+      hit.height = bottom - hit.y;
     }
-    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    return boxes;
   }
 
   update(dt: number): void {

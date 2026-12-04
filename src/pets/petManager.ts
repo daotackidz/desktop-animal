@@ -59,6 +59,9 @@ interface Interaction {
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+/** Hai vùng chạm nhau, tính cả lề 2px mỗi bên mà clearRect xóa thêm. */
+const overlaps = (a: Rect, b: Rect) =>
+  a.x - 4 < b.x + b.width && b.x - 4 < a.x + a.width && a.y - 4 < b.y + b.height && b.y - 4 < a.y + a.height;
 const pairKey = (kind: string, a: Pet, b: Pet) => (a.id < b.id ? `${kind}|${a.id}|${b.id}` : `${kind}|${b.id}|${a.id}`);
 
 /** Owns all on-screen pets and keeps them in sync with the saved configuration. */
@@ -76,8 +79,9 @@ export class PetManager {
   /** Lần bướm bay qua tiếp theo (theo `clock`); hẹn ở lần sync đầu tiên. */
   private butterflyAt = Infinity;
   private level: number = LIMITS.liveliness.default;
-  private prevRects: Rect[] = [];
-  private prevFrames: string[] = [];
+  /** Lần vẽ trước của từng pet: renderKey và vùng đã vẽ. */
+  private drawn = new Map<Pet, { key: string; rect: Rect }>();
+  private prevFxRects: Rect[] = [];
   private prevFx: string | null = "";
   private hiddenIds = new Set<string>();
   readonly effects = new Effects();
@@ -498,43 +502,54 @@ export class PetManager {
     winner.eat();
   }
 
-  draw(): void {
-    // con đang cưỡi vẽ sau con cõng
-    for (const pet of this.pets) if (pet.state !== "ride") pet.draw(this.stage);
-    for (const pet of this.pets) if (pet.state === "ride") pet.draw(this.stage);
-    this.effects.draw(this.stage);
-  }
-
   /**
-   * Repaint only when something visible changed, clearing just the areas pets/particles
-   * occupied last time and occupy now (a full-screen clear keeps the compositor busy).
+   * Repaint only when something visible changed, and only the pets that changed: clear the areas they
+   * occupied last time and occupy now (a full-screen clear keeps the compositor busy), then redraw
+   * every pet touching a cleared area.
    */
   render(): void {
-    const rects: Rect[] = this.pets.map((p) => p.drawRect);
-    const frames = this.pets.map((p) => p.renderKey);
-    const fx = this.effects.bounds();
-    if (fx) rects.push(fx);
-
+    // con đang cưỡi vẽ sau con cõng
+    const order = [...this.pets.filter((p) => p.state !== "ride"), ...this.pets.filter((p) => p.state === "ride")];
+    const now = order.map((p) => ({ key: p.renderKey, rect: p.drawRect }));
     const fxKey = this.effects.renderKey;
-    const changed =
-      fxKey !== this.prevFx ||
-      frames.length !== this.prevFrames.length ||
-      frames.some((f, i) => f !== this.prevFrames[i]);
-    if (!changed) return;
+    const fxRects = this.effects.bounds();
+
+    const dirty: Rect[] = [];
+    const redraw = new Set<Pet>();
+    for (const [pet, d] of this.drawn) if (!order.includes(pet)) dirty.push(d.rect);
+    order.forEach((pet, i) => {
+      const d = this.drawn.get(pet);
+      if (d?.key === now[i].key) return;
+      redraw.add(pet);
+      if (d) dirty.push(d.rect);
+      dirty.push(now[i].rect);
+    });
+    if (dirty.length === 0 && fxKey === this.prevFx) return;
+    // hiệu ứng có độ trong suốt, vẽ chồng lên chính nó sẽ đậm dần: lần vẽ nào cũng xóa và vẽ lại cả lớp hiệu ứng
+    dirty.push(...this.prevFxRects, ...fxRects);
+    // con chạm vùng bị xóa phải vẽ lại cả con, nên vùng của nó cũng bị xóa; lặp tới khi không thêm con nào
+    for (let added = true; added; ) {
+      added = false;
+      order.forEach((pet, i) => {
+        if (redraw.has(pet) || !dirty.some((r) => overlaps(r, now[i].rect))) return;
+        redraw.add(pet);
+        dirty.push(now[i].rect);
+        added = true;
+      });
+    }
 
     const { ctx } = this.stage;
-    for (const r of [...this.prevRects, ...rects]) {
-      ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
-    }
-    this.draw();
-    this.prevRects = rects;
-    this.prevFrames = frames;
+    for (const r of dirty) ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
+    for (const pet of order) if (redraw.has(pet)) pet.draw(this.stage);
+    this.effects.draw(this.stage);
+    this.drawn = new Map(order.map((pet, i) => [pet, now[i]]));
     this.prevFx = fxKey;
+    this.prevFxRects = fxRects;
   }
 
   /** Forget what was drawn (after the canvas was resized/cleared). */
   invalidate(): void {
-    this.prevFrames = [];
+    this.drawn.clear();
     this.prevFx = null;
   }
 
