@@ -337,7 +337,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     whole(g),
     puff(30.5 + [0, 0.5, 1, 0.5, 0, -0.5][f], 35 + by),
     foot(45, 31 + c, 45, 37 + c),
-    ...head({ ears: "up", sniff: f % 2 === 1, eyes: f === 4 ? "blink" : "open" }, 14, 13 + by),
+    ...head({ ears: "up", sniff: f % 2 === 1, eyes: f === 4 ? "blink" : "open" }, 21, 11 + by),
     paw(40, 26 + by, 43, 20 + a),
   ]);
 });

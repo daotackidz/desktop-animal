@@ -80,14 +80,12 @@ function leg(far: boolean, hip: Point, foot: Point): Part {
   return whole(g);
 }
 
-/** Đuôi ngắn cong lên, chóp accent. */
+/** Đuôi ngắn cong lên, thon dần về chóp; cùng màu lông để không bị nhìn nhầm thành bàn chân. */
 function tail(pts: Point[]): Part {
   const g = layer();
   put(g, stroke(pts.slice(0, 2), 4), "b");
-  put(g, stroke(pts.slice(1), 3), "b");
+  put(g, stroke(pts.slice(1), 2), "b");
   shade(g);
-  const [tx, ty] = pts[pts.length - 1];
-  put(g, ellipse(tx + 0.5, ty + 0.5, 1.8, 1.8), "a");
   return whole(g);
 }
 /** Đuôi vẫy: w là góc lệch chóp đuôi (-3..3). */
@@ -363,7 +361,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     wallLeg(true, [39, 32 + by], 35 + a),
     tail([[34, 32 + by], [31, 35], [29 + [0, 1, 2, 1, 0, -1][f], 37]]),
     whole(g),
-    ...head({ ears: f === 2 ? "perk" : "flop", mouth: f % 3 ? "w" : "tongue" }, 16, 3 + by),
+    ...head({ ears: f === 2 ? "perk" : "flop", mouth: f % 3 ? "w" : "tongue" }, 21, 1 + by),
     wallLeg(false, [41, 20 + by], 16 + a),
     wallLeg(false, [41, 33 + by], 36 + c),
   ]);

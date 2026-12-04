@@ -31,6 +31,23 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+// Mắt mở = đang hiện; mắt bị gạch = đang ẩn.
+const EYE_PATHS = ["M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z", "M12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6Z"];
+const EYE_OFF_PATHS = [...EYE_PATHS, "M4 4l16 16"];
+
+function eyeIcon(hidden: boolean): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of hidden ? EYE_OFF_PATHS : EYE_PATHS) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 const BODY_PRESETS = ["#f2b07a", "#ffffff", "#3a3a3a", "#8b5a2b", "#f5c6d6", "#9ad0ff", "#b8e986", "#c9b6ff"];
 const ACCENT_PRESETS = ["#ffffff", "#fde68a", "#fca5a5", "#a7f3d0", "#93c5fd", "#d8b4fe", "#5b3a29", "#f9a8d4"];
 const PREVIEW_CYCLE: readonly AnimationName[] = ["idle", "walk", "run", "sit", "sleep"];
@@ -163,9 +180,9 @@ export class SettingsUi {
     const eye = h("button", {
       className: "icon-btn eye",
       type: "button",
-      title: pet.hidden ? "Hiện thú cưng" : "Ẩn thú cưng",
-      textContent: pet.hidden ? "○" : "◉",
+      title: pet.hidden ? "Đang ẩn — bấm để hiện" : "Đang hiện — bấm để ẩn",
     });
+    eye.append(eyeIcon(pet.hidden));
     eye.setAttribute("aria-pressed", String(pet.hidden));
     eye.addEventListener("click", () => this.actions.setHidden(pet, !pet.hidden));
     const remove = h("button", { className: "icon-btn remove", type: "button", title: "Xóa thú cưng", textContent: "✕" });

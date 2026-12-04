@@ -13,19 +13,35 @@ const clickThrough = new ClickThroughController(() => pets.hitboxes);
 
 /** Overlay x (CSS px) of the primary monitor's center, refreshed at startup and on resize. */
 let primaryCenterX = stage.width / 2;
+/** Đổi x vật lý của màn hình sang x CSS của overlay. */
+let toOverlayX = (x: number) => x;
 async function refreshPrimaryCenter(): Promise<void> {
   const win = getCurrentWindow();
   const [monitor, origin, scale] = await Promise.all([primaryMonitor(), win.innerPosition(), win.scaleFactor()]);
-  if (monitor) primaryCenterX = (monitor.workArea.position.x + monitor.workArea.size.width / 2 - origin.x) / scale;
+  toOverlayX = (x) => (x - origin.x) / scale;
+  if (monitor) primaryCenterX = toOverlayX(monitor.workArea.position.x + monitor.workArea.size.width / 2);
 }
 
-/** Pet hiện lại / được gọi về rơi ngay trên con trỏ; chưa biết con trỏ thì rơi giữa màn hình chính. */
-function dropX(): number {
-  return clickThrough.cursorPosition?.x ?? primaryCenterX;
+/** Cách mép cửa sổ cần tránh, đủ cho cả nhóm pet rơi cạnh nhau. */
+const AVOID_MARGIN = 120;
+
+/**
+ * Pet hiện lại / được gọi về rơi ngay trên con trỏ; chưa biết con trỏ thì rơi giữa màn hình chính.
+ * Con trỏ nằm trong vùng `avoid` (cửa sổ cài đặt) thì rơi sát bên cạnh vùng đó, phía gần con trỏ hơn.
+ */
+function dropX(avoid?: SummonPayload["avoid"]): number {
+  const x = clickThrough.cursorPosition?.x ?? primaryCenterX;
+  if (!avoid) return x;
+  const left = toOverlayX(avoid.x) - AVOID_MARGIN;
+  const right = toOverlayX(avoid.x + avoid.width) + AVOID_MARGIN;
+  if (x < left || x > right) return x;
+  const sides = [left, right].filter((s) => s >= AVOID_MARGIN && s <= stage.width - AVOID_MARGIN);
+  if (sides.length === 0) return x;
+  return sides.reduce((a, b) => (Math.abs(a - x) <= Math.abs(b - x) ? a : b));
 }
 
 pets.sync(loadConfig());
-onConfigChanged((config) => pets.sync(config, dropX)).catch((err) => console.error(err));
+onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
 
 attachPetPointer(stage.canvas, pets, clickThrough);
 // Resizing the canvas wipes it, so the next render must repaint everything.
@@ -56,6 +72,6 @@ clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
 initWalls().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
-listen<SummonPayload>(SUMMON_EVENT, (e) => pets.summon(e.payload.id, dropX())).catch((err) => console.error(err));
+listen<SummonPayload>(SUMMON_EVENT, (e) => pets.summon(e.payload.id, dropX(e.payload.avoid))).catch((err) => console.error(err));
 refreshPrimaryCenter().catch((err) => console.error(err));
 frame();

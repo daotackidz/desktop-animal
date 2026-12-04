@@ -1,4 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   LIMITS,
   loadConfig,
@@ -121,12 +122,19 @@ const ui = new SettingsUi(document.getElementById("app")!, {
     pet.hidden = hidden;
     renderAll();
     persistNow();
+    // Con trỏ đang ở trên cửa sổ cài đặt: gọi về để pet vừa hiện rơi cạnh cửa sổ chứ không rơi lên nó.
+    if (!hidden) this.summon(pet);
   },
 
   summon(pet) {
     if (pet.hidden) return;
-    const payload: SummonPayload = { id: pet.id };
-    emit(SUMMON_EVENT, payload).catch((err: unknown) => console.error(err));
+    const win = getCurrentWindow();
+    Promise.all([win.outerPosition(), win.outerSize()])
+      .then(([pos, size]) => {
+        const payload: SummonPayload = { id: pet.id, avoid: { x: pos.x, y: pos.y, width: size.width, height: size.height } };
+        return emit(SUMMON_EVENT, payload);
+      })
+      .catch((err: unknown) => console.error(err));
   },
 
   setKind(pet, kind: PetKind) {

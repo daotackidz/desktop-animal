@@ -35,6 +35,8 @@ export const LIMITS = {
 export const SUMMON_EVENT = "summon";
 export interface SummonPayload {
   id: string | null;
+  /** Vùng màn hình (px vật lý) pet không rơi vào: cửa sổ cài đặt lúc bấm "Gọi về". */
+  avoid?: { x: number; y: number; width: number; height: number };
 }
 
 /** "Mèo" → "Mèo" nếu chưa ai dùng, ngược lại "Mèo n" với n nhỏ nhất (từ 2) chưa dùng. */

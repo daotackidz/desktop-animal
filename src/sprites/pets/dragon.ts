@@ -430,7 +430,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     body(37, 26 + by, 7, 9.5),
     cling([40, 32 + by], 36 + c, 4),
     wing([31, 19 + by], 105 + w * 2, 11),
-    ...head(11, 2 + by, { eyes: f === 4 ? "blink" : "open" }),
+    ...head(17, 1 + by, { eyes: f === 4 ? "blink" : "open" }),
     cling([41, 24 + by], 21 + a, 2),
   ]);
 });

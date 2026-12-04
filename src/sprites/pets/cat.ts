@@ -413,7 +413,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     wallLeg(true, [39, 32 + by], 35 + a),
     tail([[34, 32 + by], [31, 35], [28 + [0, 1, 2, 1, 0, -1][f], 36]]),
     whole(g),
-    part(head({ ears: f === 2 ? "near" : "up" }), 14, 2 + by),
+    part(head({ ears: f === 2 ? "near" : "up" }), 20, 1 + by),
     wallLeg(false, [41, 20 + by], 16 + a),
     wallLeg(false, [41, 33 + by], 36 + c),
   ]);
