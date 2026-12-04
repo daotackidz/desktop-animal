@@ -22,7 +22,7 @@ File cài đặt sau khi build nằm ở `src-tauri/target/release/bundle/`:
 
 Chỉ một bản app chạy tại một thời điểm: mở app lần nữa sẽ mở cửa sổ Cài đặt của bản đang chạy.
 
-App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để **cho ăn**, ẩn/hiện thú cưng hoặc thoát.
+App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để **cho ăn**, **gọi thú cưng về**, ẩn/hiện thú cưng hoặc thoát.
 
 ## Tương tác
 
@@ -81,6 +81,7 @@ Bản release, 1 pet, overlay phủ 2 màn hình 1920x1080: khoảng 4–7% củ
 - [x] GĐ 10 — Đa màn hình
 - [x] GĐ 11 — Cho ăn, đuổi bắt
 - [x] GĐ 12 — Giảm CPU (~20% → 4–7% một nhân)
+- [x] GĐ 13 — Leo tường; quản lý pet: thêm nhanh theo loại, xóa có hoàn tác, đổi loại giữ tên/màu, ẩn/hiện, gọi về, nhân bản
 
 ## Giới hạn hiện tại
 

@@ -17,6 +17,8 @@ export interface PetConfig {
   scale: number;
   /** Speed multiplier, 0.5..2. */
   speed: number;
+  /** Pet vẫn được lưu nhưng không hiện trên màn hình. */
+  hidden: boolean;
 }
 
 export interface AppConfig {
@@ -28,6 +30,21 @@ export const LIMITS = {
   speed: { min: 0.5, max: 2, default: 1 },
   maxPets: 12,
 } as const;
+
+/** Event gọi pet về, gửi tới overlay; `id` null = mọi pet đang hiện. */
+export const SUMMON_EVENT = "summon";
+export interface SummonPayload {
+  id: string | null;
+}
+
+/** "Mèo" → "Mèo" nếu chưa ai dùng, ngược lại "Mèo n" với n nhỏ nhất (từ 2) chưa dùng. */
+export function uniqueName(base: string, taken: readonly string[]): string {
+  const names = new Set(taken.map((n) => n.trim()));
+  if (!names.has(base)) return base;
+  let n = 2;
+  while (names.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
 
 const STORAGE_KEY = "desktop-animal.config.v1";
 const CHANGED_EVENT = "config-changed";
@@ -41,6 +58,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
     colors: { ...set.defaultColors },
     scale: LIMITS.scale.default,
     speed: LIMITS.speed.default,
+    hidden: false,
   };
 }
 
@@ -63,13 +81,14 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     clean.push({
       id: typeof p.id === "string" && p.id ? p.id : crypto.randomUUID(),
       kind: p.kind,
-      name: typeof p.name === "string" ? p.name.slice(0, 40) : set.name,
+      name: typeof p.name === "string" ? p.name.trim().slice(0, 40) : set.name,
       colors: {
         body: isHex(p.colors?.body) ? p.colors.body : set.defaultColors.body,
         accent: isHex(p.colors?.accent) ? p.colors.accent : set.defaultColors.accent,
       },
       scale: clamp(p.scale, LIMITS.scale.min, LIMITS.scale.max, LIMITS.scale.default),
       speed: clamp(p.speed, LIMITS.speed.min, LIMITS.speed.max, LIMITS.speed.default),
+      hidden: p.hidden === true,
     });
   }
   return { pets: clean };

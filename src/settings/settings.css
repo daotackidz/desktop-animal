@@ -356,3 +356,104 @@ input[type="color"] {
 .autostart-toggle input {
   accent-color: var(--accent);
 }
+[hidden] {
+  display: none !important;
+}
+
+.brand-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Nút xóa chỉ hiện khi hover hoặc mục đang chọn, tránh bấm nhầm. */
+.pet-row .remove {
+  visibility: hidden;
+}
+
+.pet-row:hover .remove,
+.pet-row.selected .remove,
+.pet-row .remove:focus-visible {
+  visibility: visible;
+}
+
+.icon-btn.eye {
+  margin-right: 0;
+}
+
+.icon-btn.eye:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pet-row.is-hidden .pet-item {
+  opacity: 0.5;
+}
+
+.empty p {
+  margin: 0 0 8px;
+}
+
+.add-wrap {
+  position: relative;
+}
+
+.add-wrap > .btn {
+  width: 100%;
+}
+
+.add-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.sidebar .kind-grid {
+  gap: 4px;
+}
+
+.sidebar .kind-card {
+  padding: 6px 2px;
+  font-size: 12px;
+}
+
+.toast {
+  padding: 8px 10px;
+  color: #fff;
+  font-size: 13px;
+  background: var(--text);
+  border-radius: 10px;
+}
+
+.link-btn {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: #c7d2fe;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pet-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}

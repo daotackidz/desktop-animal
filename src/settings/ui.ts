@@ -5,8 +5,12 @@ import { mountPreview } from "./preview";
 
 export interface SettingsActions {
   select(id: string): void;
-  add(): void;
+  add(kind: PetKind): void;
+  duplicate(pet: PetConfig): void;
   remove(id: string): void;
+  undoRemove(): void;
+  setHidden(pet: PetConfig, hidden: boolean): void;
+  summon(pet: PetConfig): void;
   setKind(pet: PetConfig, kind: PetKind): void;
   setName(pet: PetConfig, name: string): void;
   setColor(pet: PetConfig, role: keyof PetColors, hex: string): void;
@@ -32,19 +36,31 @@ const ACCENT_PRESETS = ["#ffffff", "#fde68a", "#fca5a5", "#a7f3d0", "#93c5fd", "
 const PREVIEW_CYCLE: readonly AnimationName[] = ["idle", "walk", "run", "sit", "sleep"];
 const PREVIEW_STEP_MS = 2500;
 const THUMB_PIXEL = 1;
+const FULL_TITLE = `Tối đa ${LIMITS.maxPets} thú cưng`;
 
 /** DOM for the settings window. Methods rebuild their region; controls only call back into `actions`. */
 export class SettingsUi {
   private readonly listEl = h("ul", { className: "pet-list" });
   private readonly editorEl = h("section", { className: "editor" });
+  private readonly countEl = h("span", { className: "count" });
   private readonly addBtn = h("button", {
     className: "btn primary",
     type: "button",
     textContent: "＋ Thêm thú cưng",
   });
+  private readonly addWrap = h("div", { className: "add-wrap" }, this.addBtn);
+  private popover: HTMLElement | null = null;
+  private readonly toastEl = h("div", { className: "toast", hidden: true });
+  private full = false;
 
   constructor(root: HTMLElement, private readonly actions: SettingsActions) {
-    this.addBtn.addEventListener("click", () => actions.add());
+    this.addBtn.addEventListener("click", () => (this.popover ? this.closePopover() : this.openPopover()));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this.closePopover();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (this.popover && !this.addWrap.contains(e.target as Node)) this.closePopover();
+    });
     root.append(
       h(
         "div",
@@ -52,9 +68,16 @@ export class SettingsUi {
         h(
           "aside",
           { className: "sidebar" },
-          h("header", { className: "brand" }, h("h1", { textContent: "Thú cưng" }), h("p", { textContent: "Desktop Animal" })),
+          h(
+            "header",
+            { className: "brand" },
+            h("div", { className: "brand-head" }, h("h1", { textContent: "Thú cưng" }), this.countEl),
+            h("p", { textContent: "Desktop Animal" }),
+          ),
           this.listEl,
-          this.addBtn,
+          this.addWrap,
+          h("div", { className: "autostart-slot" }),
+          this.toastEl,
         ),
         this.editorEl,
       ),
@@ -63,11 +86,23 @@ export class SettingsUi {
 
   renderList(pets: readonly PetConfig[], selectedId: string | null): void {
     const items: Node[] = pets.map((pet) => this.listItem(pet, pet.id === selectedId));
-    if (pets.length === 0) items.push(h("li", { className: "empty", textContent: "Chưa có thú cưng nào." }));
+    if (pets.length === 0) {
+      items.push(
+        h(
+          "li",
+          { className: "empty" },
+          h("p", { textContent: "Chọn một con để bắt đầu:" }),
+          this.kindGrid(null, (kind) => this.actions.add(kind)),
+        ),
+      );
+    }
     this.listEl.replaceChildren(...items);
-    const full = pets.length >= LIMITS.maxPets;
-    this.addBtn.disabled = full;
-    this.addBtn.title = full ? `Tối đa ${LIMITS.maxPets} thú cưng` : "";
+    this.countEl.textContent = `${pets.length}/${LIMITS.maxPets}`;
+    this.full = pets.length >= LIMITS.maxPets;
+    this.addWrap.hidden = pets.length === 0;
+    this.addBtn.disabled = this.full;
+    this.addBtn.title = this.full ? FULL_TITLE : "";
+    if (this.full || pets.length === 0) this.closePopover();
   }
 
   renderEditor(pet: PetConfig | null): void {
@@ -78,6 +113,37 @@ export class SettingsUi {
     );
   }
 
+  /** Toast "Đã xóa … · Hoàn tác"; `null` hides it. */
+  renderUndo(removed: { name: string; full: boolean } | null): void {
+    this.toastEl.hidden = removed === null;
+    if (!removed) {
+      this.toastEl.replaceChildren();
+      return;
+    }
+    const undo = h("button", { className: "link-btn", type: "button", textContent: "Hoàn tác", disabled: removed.full });
+    undo.title = removed.full ? FULL_TITLE : "";
+    undo.addEventListener("click", () => this.actions.undoRemove());
+    this.toastEl.replaceChildren("Đã xóa ", h("strong", { textContent: removed.name }), " · ", undo);
+  }
+
+  private openPopover(): void {
+    if (this.addBtn.disabled) return;
+    this.popover = h(
+      "div",
+      { className: "add-popover" },
+      this.kindGrid(null, (kind) => {
+        this.closePopover();
+        this.actions.add(kind);
+      }),
+    );
+    this.addWrap.append(this.popover);
+  }
+
+  private closePopover(): void {
+    this.popover?.remove();
+    this.popover = null;
+  }
+
   private listItem(pet: PetConfig, selected: boolean): HTMLElement {
     const thumb = h("canvas", { className: "thumb" });
     mountPreview(thumb, { cycle: ["idle", "walk"], stepMs: 1500 }, () => ({ kind: pet.kind, colors: pet.colors, pixel: THUMB_PIXEL }));
@@ -86,12 +152,26 @@ export class SettingsUi {
       "button",
       { className: "pet-item", type: "button" },
       thumb,
-      h("span", { className: "pet-text" }, h("strong", { textContent: pet.name || kindName }), h("small", { textContent: kindName })),
+      h(
+        "span",
+        { className: "pet-text" },
+        h("strong", { textContent: pet.name.trim() || kindName }),
+        h("small", { textContent: pet.hidden ? `${kindName} · Đang ẩn` : kindName }),
+      ),
     );
     select.addEventListener("click", () => this.actions.select(pet.id));
-    const remove = h("button", { className: "icon-btn", type: "button", title: "Xóa thú cưng", textContent: "✕" });
+    const eye = h("button", {
+      className: "icon-btn eye",
+      type: "button",
+      title: pet.hidden ? "Hiện thú cưng" : "Ẩn thú cưng",
+      textContent: pet.hidden ? "○" : "◉",
+    });
+    eye.setAttribute("aria-pressed", String(pet.hidden));
+    eye.addEventListener("click", () => this.actions.setHidden(pet, !pet.hidden));
+    const remove = h("button", { className: "icon-btn remove", type: "button", title: "Xóa thú cưng", textContent: "✕" });
     remove.addEventListener("click", () => this.actions.remove(pet.id));
-    return h("li", { className: selected ? "pet-row selected" : "pet-row" }, select, remove);
+    const classes = ["pet-row", selected && "selected", pet.hidden && "is-hidden"].filter(Boolean).join(" ");
+    return h("li", { className: classes }, select, eye, remove);
   }
 
   private editor(pet: PetConfig): HTMLElement {
@@ -107,7 +187,8 @@ export class SettingsUi {
       "div",
       { className: "editor-inner" },
       h("div", { className: "preview-wrap" }, preview),
-      this.card("Loại", this.kindGrid(pet)),
+      this.petActions(pet),
+      this.card("Loại", this.kindGrid(pet.kind, (kind) => this.actions.setKind(pet, kind))),
       this.card("Thông tin", this.field("Tên", this.nameInput(pet, set.name))),
       this.card(
         "Màu sắc",
@@ -131,6 +212,16 @@ export class SettingsUi {
     );
   }
 
+  private petActions(pet: PetConfig): HTMLElement {
+    const summon = h("button", { className: "btn", type: "button", textContent: "Gọi về", disabled: pet.hidden });
+    summon.title = pet.hidden ? "Pet đang ẩn" : "";
+    summon.addEventListener("click", () => this.actions.summon(pet));
+    const duplicate = h("button", { className: "btn", type: "button", textContent: "Nhân bản", disabled: this.full });
+    duplicate.title = this.full ? FULL_TITLE : "";
+    duplicate.addEventListener("click", () => this.actions.duplicate(pet));
+    return h("div", { className: "pet-actions" }, summon, duplicate);
+  }
+
   private card(title: string, ...children: Child[]): HTMLElement {
     return h("section", { className: "card" }, h("h2", { textContent: title }), ...children);
   }
@@ -139,12 +230,13 @@ export class SettingsUi {
     return h("label", { className: "field" }, h("span", { className: "field-head" }, h("span", { textContent: label })), control);
   }
 
-  private kindGrid(pet: PetConfig): HTMLElement {
+  /** Six kind cards; `selected` is highlighted (null = none). */
+  private kindGrid(selected: PetKind | null, onPick: (kind: PetKind) => void): HTMLElement {
     return h(
       "div",
       { className: "kind-grid" },
       ...PET_KINDS.map((kind) => {
-        const selected = kind === pet.kind;
+        const isSelected = kind === selected;
         const thumb = h("canvas", { className: "kind-thumb" });
         mountPreview(thumb, { cycle: ["idle"], stepMs: PREVIEW_STEP_MS }, () => ({
           kind,
@@ -153,12 +245,12 @@ export class SettingsUi {
         }));
         const btn = h(
           "button",
-          { className: selected ? "kind-card selected" : "kind-card", type: "button" },
+          { className: isSelected ? "kind-card selected" : "kind-card", type: "button" },
           thumb,
           h("span", { textContent: SPRITE_SETS[kind].name }),
         );
-        btn.setAttribute("aria-pressed", String(selected));
-        btn.addEventListener("click", () => this.actions.setKind(pet, kind));
+        btn.setAttribute("aria-pressed", String(isSelected));
+        btn.addEventListener("click", () => onPick(kind));
         return btn;
       }),
     );

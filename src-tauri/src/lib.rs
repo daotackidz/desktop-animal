@@ -2,7 +2,7 @@ use std::{thread, time::Duration};
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -362,12 +362,37 @@ fn feed(app: &AppHandle) {
     }
 }
 
+const SUMMON_EVENT: &str = "summon";
+
+#[derive(Clone, Serialize)]
+struct SummonPayload {
+    id: Option<String>,
+}
+
+/// Gọi mọi pet đang hiện về (menu khay). Overlay được hiện lại trong `show_overlay_on_summon`.
+fn summon_all(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+        let _ = window.emit(SUMMON_EVENT, SummonPayload { id: None });
+    }
+}
+
+/// Gọi về (từ khay hoặc cửa sổ Cài đặt) thì hiện lại overlay nếu đang bị ẩn bằng khay.
+fn show_overlay_on_summon(app: &AppHandle) {
+    let handle = app.clone();
+    app.listen_any(SUMMON_EVENT, move |_| {
+        if let Some(window) = handle.get_webview_window(OVERLAY_LABEL) {
+            let _ = window.show();
+        }
+    });
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Cài đặt…", true, None::<&str>)?;
     let feed_item = MenuItem::with_id(app, "feed", "Cho ăn", true, None::<&str>)?;
+    let summon_item = MenuItem::with_id(app, "summon", "Gọi thú cưng về", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &feed_item, &toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
@@ -386,6 +411,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "settings" => show_settings(app),
             "feed" => feed(app),
+            "summon" => summon_all(app),
             "toggle" => {
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
                     if window.is_visible().unwrap_or(false) {
@@ -428,6 +454,7 @@ pub fn run() {
             window.show()?;
 
             setup_tray(app.handle())?;
+            show_overlay_on_summon(app.handle());
             spawn_cursor_tracker(app.handle().clone());
             spawn_platform_tracker(app.handle().clone());
             Ok(())

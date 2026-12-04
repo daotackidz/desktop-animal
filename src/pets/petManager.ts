@@ -19,23 +19,38 @@ export class PetManager {
   private prevRects: Rect[] = [];
   private prevFrames: string[] = [];
   private prevFx: string | null = "";
+  private hiddenIds = new Set<string>();
   readonly effects = new Effects();
 
   constructor(private readonly stage: Stage) {}
 
-  /** Add new pets, update edited ones in place, remove deleted ones. */
-  sync(config: AppConfig): void {
+  /**
+   * Add new pets, update edited ones in place, remove deleted ones. Hidden pets are not on screen;
+   * one that was hidden at the previous sync and is now shown drops in at `revealX()`.
+   */
+  sync(config: AppConfig, revealX: () => number = () => this.stage.width / 2): void {
     const existing = new Map(this.pets.map((p) => [p.id, p]));
-    this.pets = config.pets.map((cfg) => {
+    const visible = config.pets.filter((cfg) => !cfg.hidden);
+    this.pets = visible.map((cfg) => {
       const pet = existing.get(cfg.id);
       if (pet) {
         pet.applyConfig(cfg);
         return pet;
       }
-      return new Pet(cfg, this.stage);
+      const created = new Pet(cfg, this.stage);
+      if (this.hiddenIds.has(cfg.id)) created.dropAt(revealX(), this.stage);
+      return created;
     });
-    spriteCache.prune(config.pets.map((p) => p.colors));
+    this.hiddenIds = new Set(config.pets.filter((cfg) => cfg.hidden).map((cfg) => cfg.id));
+    spriteCache.prune(visible.map((p) => p.colors));
     this.lastGreet.clear();
+  }
+
+  /** Drop pets in from the top around `centerX`, side by side; pets being dragged are left alone. */
+  summon(id: string | null, centerX: number): void {
+    const targets = this.pets.filter((p) => (id === null || p.id === id) && p.state !== "drag");
+    const gap = Math.max(0, ...targets.map((p) => p.width)) * 1.2;
+    targets.forEach((pet, i) => pet.dropAt(centerX + (i - (targets.length - 1) / 2) * gap, this.stage));
   }
 
   update(dt: number, cursor: Point | null): void {
