@@ -10,7 +10,7 @@ import type { AnyAnimationName, PetSpriteSet } from "../sprites/types";
 
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
-  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek";
+  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb";
 /** States the random behavior loop can pick from. */
 type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly";
 
@@ -39,6 +39,10 @@ const TUMBLE_SPEED = 900; // ném nhanh hơn thế thì cuộn tròn lộn vòng
 const STEP_UP = 16; // mặt đỡ nhích lên trong khoảng này thì pet được nâng theo
 const EDGE_TURN_CHANCE = 0.4; // tới mép cửa sổ: quay đầu thay vì bước xuống
 const DROP_THROUGH = 6; // > TOLERANCE_PX của platforms.ts
+const CLIMB_CHANCE = 0.5; // chạm tường màn hình: leo lên thay vì quay đầu
+const CLIMB_SPEED = 30;
+const CLIMB_HOLD: [number, number] = [1.5, 4]; // bám tường nghỉ trước khi nhảy xuống
+const CLIMB_JUMP = { vx: 220, vy: -260 };
 
 const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
@@ -57,6 +61,7 @@ const ANIMATION: Record<PetState, AnyAnimationName> = {
   dizzy: "dizzy",
   fly: "fly",
   seek: "run",
+  climb: "climb",
 };
 
 /** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
@@ -88,6 +93,7 @@ const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = 
   happy: [["idle", 50], ["walk", 35], ["run", 15]],
   chase: [["sit", 60], ["idle", 40]],
   seek: [["idle", 100]],
+  climb: [["idle", 100]],
 };
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -126,6 +132,8 @@ export class Pet {
   private flyWave = 0;
   /** Món ăn đang chạy tới (chân pet phải ở cùng mặt đất y với nó mới ăn được). */
   private food: Point | null = null;
+  /** Climb: y (top-left) where the pet stops and clings to the wall. */
+  private climbTop = 0;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -134,6 +142,16 @@ export class Pet {
     this.animator = new Animator(this.sprites);
     this.x = x ?? rand(0, Math.max(0, stage.width - this.width));
     this.y = -this.height;
+    this.enter("fall");
+  }
+
+  /** Summon: drop in from the top of the screen with its center at `centerX`. */
+  dropAt(centerX: number, stage: Stage): void {
+    this.x = clamp(centerX - this.width / 2, 0, Math.max(0, stage.width - this.width));
+    this.y = -this.height;
+    this.vx = this.vy = 0;
+    this.food = null;
+    this.spawning = true;
     this.enter("fall");
   }
 
@@ -192,7 +210,7 @@ export class Pet {
       : state === "chase" ? CHASE_DURATION
       : state === "dizzy" ? DIZZY_DURATION
       : state === "stretch" ? this.animLength("stretch")
-      : state === "fall" || state === "drag" || state === "seek" ? Infinity
+      : state === "fall" || state === "drag" || state === "seek" || state === "climb" ? Infinity
       : rand(...DURATION[state]);
     if (state === "fly") {
       this.flyBaseY = this.y;
@@ -217,7 +235,7 @@ export class Pet {
   // ---- interaction -------------------------------------------------------
 
   get busy(): boolean {
-    return this.state === "drag" || this.state === "fall" || this.state === "fly";
+    return this.state === "drag" || this.state === "fall" || this.state === "fly" || this.state === "climb";
   }
 
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
@@ -331,7 +349,7 @@ export class Pet {
   }
 
   update(dt: number, stage: Stage, effects: Effects, cursor: Point | null): void {
-    this.animator.update(dt);
+    if (!this.clinging) this.animator.update(dt);
     this.stateTime += dt;
     this.updateSquash(dt);
     if (this.state === "drag") return;
@@ -339,6 +357,7 @@ export class Pet {
     const maxX = Math.max(0, stage.width - this.width);
     if (this.state === "fall") return this.updateFall(dt, stage, effects, maxX);
     if (this.state === "fly") return this.updateFly(dt, stage, effects, maxX);
+    if (this.state === "climb") return this.updateClimb(dt);
 
     // Grounded. If the surface moved away (window moved/closed, resize), start falling.
     const ground = this.groundAt(this.centerX, stage, STEP_UP);
@@ -356,6 +375,11 @@ export class Pet {
       let x = this.x + this.facing * this.moveSpeed(this.state === "run") * dt;
       if (x <= 0 || x >= maxX) {
         x = clamp(x, 0, maxX);
+        if (this.has("climb") && Math.random() < CLIMB_CHANCE) {
+          this.x = x;
+          this.startClimb(stage);
+          return;
+        }
         this.facing = x <= 0 ? 1 : -1;
       } else if (this.groundAt(x + this.width / 2, stage, STEP_UP) > this.y + 2 && Math.random() < EDGE_TURN_CHANCE) {
         // tới mép: một lần tung xúc xắc, không quay đầu thì frame sau bước hụt và rơi
@@ -443,6 +467,31 @@ export class Pet {
     this.y = floor - this.height;
     effects.dust(this.centerX, floor, 2);
     this.enter(this.nextState());
+  }
+
+  /** Facing the screen wall it walked into: climb to a random height, cling a while, then jump off. */
+  private startClimb(stage: Stage): void {
+    this.enter("climb");
+    this.climbTop = rand(0.1, 0.6) * (stage.height - this.height);
+    this.stateDuration = Infinity;
+  }
+
+  /** Bám tường ở độ cao đích: dừng animation để pet đứng yên trên tường. */
+  private get clinging(): boolean {
+    return this.state === "climb" && this.y <= this.climbTop;
+  }
+
+  private updateClimb(dt: number): void {
+    if (!this.clinging) {
+      this.y = Math.max(this.climbTop, this.y - CLIMB_SPEED * this.sizeFactor * dt);
+      if (this.clinging) this.stateDuration = this.stateTime + rand(...CLIMB_HOLD);
+    }
+    // có bánh thì nhảy xuống ngay
+    if (this.stateTime < this.stateDuration && !this.food) return;
+    this.facing = this.facing === 1 ? -1 : 1;
+    this.vx = this.facing * CLIMB_JUMP.vx * this.sizeFactor;
+    this.vy = CLIMB_JUMP.vy;
+    this.enter("fall");
   }
 
   /** Run to the treat; standing right above it on a window edge, hop down through the edge. */

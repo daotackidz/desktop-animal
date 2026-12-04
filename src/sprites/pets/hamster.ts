@@ -327,6 +327,32 @@ const tumble = [0, 1, 2, 3].map((t) => {
   return compose(W, H, [part(g, 14, 18)]);
 });
 
+/** Leo tường phải: thân dựng, bụng áp tường, gan bàn chân hồng bám mép phải; cặp chân chéo thay nhau vươn, mông lắc nhẹ. */
+const REACH = [-4, -3, -1, 0, 0, -2];
+const climb = [0, 1, 2, 3, 4, 5].map((f) => {
+  const a = REACH[f];
+  const c = REACH[(f + 3) % 6];
+  const by = f % 3 === 1 ? -1 : 0;
+  const sway = [0, 0.5, 1, 0.5, 0, -0.5][f];
+  const [farEar, body, nearEar] = blob({
+    b: [37 - sway, 28 + by, 7.5, 9.5],
+    h: [32.5, 15 + by],
+    belly: [41, 29 + by, 3, 7],
+    eyes: f === 4 ? "blink" : "open",
+    ears: f === 2 ? "twitch" : "up",
+    tilt: f % 2 ? -1 : 0,
+  });
+  return compose(W, H, [
+    farEar,
+    foot(true, [42, 23 + by], [45, 18 + c], true),
+    foot(true, [40, 33 + by], [45, 34 + a], true),
+    body,
+    foot(false, [43, 25 + by], [45, 20 + a], true),
+    foot(false, [41, 34 + by], [45, 36 + c], true),
+    nearEar,
+  ]);
+});
+
 const hamster: PetSpriteSet = {
   kind: "hamster",
   name: "Hamster",
@@ -347,6 +373,7 @@ const hamster: PetSpriteSet = {
     stretch: { frames: stretch, fps: 5, loop: false },
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
+    climb: { frames: climb, fps: 8, loop: true },
   },
 };
 export default hamster;

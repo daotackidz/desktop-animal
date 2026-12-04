@@ -321,6 +321,27 @@ const tumble = [0, 1, 2, 3].map((t) => {
   return compose(W, H, [part(g, 13, 17)]);
 });
 
+/** Leo tường phải: lưng cong, bụng áp tường, bàn chân sau dài dựng dọc tường; cặp chân chéo thay nhau vươn lên. */
+const REACH = [-4, -3, -1, 0, 0, -2];
+const climb = [0, 1, 2, 3, 4, 5].map((f) => {
+  const a = REACH[f];
+  const c = REACH[(f + 3) % 6];
+  const by = f % 3 === 1 ? -1 : 0;
+  const g = layer();
+  put(g, ellipse(37, 29 + by, 7.5, 9), "b");
+  shade(g);
+  put(g, ellipse(41.5, 30 + by, 2.8, 6.5), "a", true);
+  return compose(W, H, [
+    paw(40, 24 + by, 43, 18 + c, true),
+    foot(45, 30 + a, 45, 36 + a, true),
+    whole(g),
+    puff(30.5 + [0, 0.5, 1, 0.5, 0, -0.5][f], 35 + by),
+    foot(45, 31 + c, 45, 37 + c),
+    ...head({ ears: "up", sniff: f % 2 === 1, eyes: f === 4 ? "blink" : "open" }, 14, 13 + by),
+    paw(40, 26 + by, 43, 20 + a),
+  ]);
+});
+
 const rabbit: PetSpriteSet = {
   kind: "rabbit",
   name: "Thỏ",
@@ -341,6 +362,7 @@ const rabbit: PetSpriteSet = {
     stretch: { frames: stretch, fps: 5, loop: false },
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
+    climb: { frames: climb, fps: 8, loop: true },
   },
 };
 export default rabbit;

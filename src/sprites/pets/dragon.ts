@@ -403,6 +403,38 @@ const fly = FLAP.map((a, i) => {
   ]);
 });
 
+/** Chi bám tường: bàn chân dựng đứng áp cột cuối, vuốt 'w' cắm vào tường. */
+function cling(hip: Point, y: number, t: number, far = false): Part {
+  const g = layer();
+  put(g, stroke([hip, [44, y]], t), "b");
+  put(g, ellipse(45, y + 0.5, 1.8, t * 0.6 + 0.4), "b");
+  shade(g);
+  put(g, [[46, y - 1], [46, y + 1]], "w", true);
+  if (far) darken(g);
+  return whole(g);
+}
+
+/** Leo tường phải: thân dựng, bụng áp tường, cánh khép dọc lưng, đuôi buông đung đưa; cặp chi chéo thay nhau vươn. */
+const REACH = [-4, -3, -1, 0, 0, -2];
+const climb = [0, 1, 2, 3, 4, 5].map((f) => {
+  const a = REACH[f];
+  const c = REACH[(f + 3) % 6];
+  const by = f % 3 === 1 ? -1 : 0;
+  const w = [0, 1, 2, 1, 0, -1][f];
+  return compose(W, H, [
+    wing([33, 19 + by], 105, 9, true),
+    cling([39, 23 + by], 19 + c, 2, true),
+    cling([39, 31 + by], 34 + a, 4, true),
+    ...tail([[34, 32 + by], [31, 35], [27 + w, 36], [23 + w * 2, 34]]),
+    spikes([[31, 21 + by, 180], [30, 26 + by, 180]]),
+    body(37, 26 + by, 7, 9.5),
+    cling([40, 32 + by], 36 + c, 4),
+    wing([31, 19 + by], 105 + w * 2, 11),
+    ...head(11, 2 + by, { eyes: f === 4 ? "blink" : "open" }),
+    cling([41, 24 + by], 21 + a, 2),
+  ]);
+});
+
 const dragon: PetSpriteSet = {
   kind: "dragon",
   name: "Rồng",
@@ -424,6 +456,7 @@ const dragon: PetSpriteSet = {
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
     fly: { frames: fly, fps: 12, loop: true },
+    climb: { frames: climb, fps: 8, loop: true },
   },
 };
 export default dragon;

@@ -32,9 +32,11 @@ export const ANIMATION_NAMES: readonly AnimationName[] = ["idle", "walk", "run",
  *   play    playing with a toy                stretch stretch + yawn (non-looping)
  *   dizzy   stars around head after a hard landing
  *   tumble  curled ball spinning while thrown  fly     flying (bird, dragon)
+ *   climb   clinging to a wall and climbing up: the wall is the RIGHT edge of the grid (column width-1),
+ *           belly/paws touch it, head points UP; mirrored for the left wall
  */
-export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly";
-export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly"];
+export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly" | "climb";
+export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly", "climb"];
 export type AnyAnimationName = AnimationName | OptionalAnimationName;
 
 export interface Animation {

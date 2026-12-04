@@ -282,6 +282,31 @@ const fly = FLAP.map((a, i) => {
   ]);
 });
 
+/** Chân quắp tường: cẳng ngang ra mép phải, 3 ngón dựng dọc tường. */
+function grip(y: number, far = false): Part {
+  const g = layer();
+  put(g, stroke([[40, y], [45, y]], 1), "y");
+  put(g, [[46, y - 1], [46, y], [46, y + 1], [45, y + 1]], "y");
+  if (far) put(g, [[44, y - 1]], "y");
+  return whole(g);
+}
+
+/** Leo tường phải kiểu chim gõ kiến: thân dựng, đuôi chống xuống, hai chân thay nhau quắp lên, cánh vỗ nhẹ. */
+const REACH = [-3, -2, -1, 0, 0, -2];
+const CLIMB_WING = [110, 125, 145, 130, 115, 105];
+const climb = [0, 1, 2, 3, 4, 5].map((f) => {
+  const by = f % 3 === 1 ? -1 : 0;
+  return compose(W, H, [
+    wing([36, 20 + by], CLIMB_WING[(f + 1) % 6] + 10, 11, 4, true),
+    grip(31 + REACH[(f + 3) % 6], true),
+    tail([35, 31 + by], 98 + [0, 4, 8, 4, 0, -4][f], 6),
+    body(37, 24 + by, 7, 9.5),
+    grip(28 + REACH[f]),
+    ...head(21, 3 + by, { eyes: f === 4 ? "blink" : "open" }),
+    wing([30, 20 + by], CLIMB_WING[f], 11, 4),
+  ]);
+});
+
 const bird: PetSpriteSet = {
   kind: "bird",
   name: "Chim",
@@ -303,6 +328,7 @@ const bird: PetSpriteSet = {
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
     fly: { frames: fly, fps: 12, loop: true },
+    climb: { frames: climb, fps: 8, loop: true },
   },
 };
 export default bird;

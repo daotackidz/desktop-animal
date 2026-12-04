@@ -385,6 +385,40 @@ const tumble = [0, 1, 2, 3].map((t) => {
   return compose(W, H, [part(g, 13, 17)]);
 });
 
+/** Chân bám tường: bàn chân dựng đứng áp vào cột cuối của lưới. */
+function wallLeg(far: boolean, hip: Point, y: number): Part {
+  const g = layer();
+  put(g, stroke([hip, [44, y]], 4), "b");
+  put(g, ellipse(45, y + 0.5, 1.8, 2.6), "b");
+  shade(g);
+  if (far) for (const row of g) row.forEach((c, x) => c !== "." && (row[x] = c === "l" ? "b" : "s"));
+  return whole(g);
+}
+
+/**
+ * Leo tường phải: thân dựng đứng, bụng áp tường, 4 chân bám mép phải.
+ * Cặp chéo (trước-gần + sau-xa) và (trước-xa + sau-gần) thay nhau vươn lên.
+ */
+const REACH = [-4, -3, -1, 0, 0, -2];
+const climb = [0, 1, 2, 3, 4, 5].map((f) => {
+  const a = REACH[f];
+  const c = REACH[(f + 3) % 6];
+  const by = f % 3 === 1 ? -1 : 0;
+  const g = layer();
+  put(g, ellipse(37, 26 + by, 7, 10, 2.3), "b");
+  shade(g);
+  put(g, ellipse(41.5, 27 + by, 2.5, 7), "a", true);
+  return compose(W, H, [
+    wallLeg(true, [39, 19 + by], 14 + c),
+    wallLeg(true, [39, 32 + by], 35 + a),
+    tail([[34, 32 + by], [31, 35], [28 + [0, 1, 2, 1, 0, -1][f], 36]]),
+    whole(g),
+    part(head({ ears: f === 2 ? "near" : "up" }), 14, 2 + by),
+    wallLeg(false, [41, 20 + by], 16 + a),
+    wallLeg(false, [41, 33 + by], 36 + c),
+  ]);
+});
+
 const cat: PetSpriteSet = {
   kind: "cat",
   name: "Mèo",
@@ -405,6 +439,7 @@ const cat: PetSpriteSet = {
     stretch: { frames: stretch, fps: 5, loop: false },
     dizzy: { frames: dizzy, fps: 4, loop: true },
     tumble: { frames: tumble, fps: 12, loop: true },
+    climb: { frames: climb, fps: 8, loop: true },
   },
 };
 export default cat;
