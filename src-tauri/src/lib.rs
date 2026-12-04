@@ -210,6 +210,67 @@ fn to_platforms(
         .collect()
 }
 
+const WALL_MIN_HEIGHT: f64 = 48.0;
+
+/// Visible part of a window's side, in overlay CSS pixels. `left`: the window's left side
+/// (reached by a pet walking right). `over`: the part reaches the window's top edge, so a pet
+/// climbing all the way up can step onto it.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+struct Wall {
+    x: f64,
+    top: f64,
+    bottom: f64,
+    left: bool,
+    over: bool,
+}
+
+/// Visible parts `(x, top, bottom, is_left, reaches_top)` of the sides of standable windows,
+/// with the same z-order rules as `visible_edges`.
+fn visible_sides(windows: &[(Rect, bool)]) -> Vec<(i32, i32, i32, bool, bool)> {
+    let mut sides = Vec::new();
+    for (i, &(rect, standable)) in windows.iter().enumerate() {
+        if !standable {
+            continue;
+        }
+        for (x, is_left) in [(rect.left, true), (rect.right, false)] {
+            let mut spans = vec![(rect.top, rect.bottom)];
+            for &(front, _) in &windows[..i] {
+                if front.left <= x && x <= front.right {
+                    spans = subtract_span(&spans, front.top, front.bottom);
+                    if spans.is_empty() {
+                        break;
+                    }
+                }
+            }
+            sides.extend(spans.into_iter().map(|(t, b)| (x, t, b, is_left, t == rect.top)));
+        }
+    }
+    sides
+}
+
+/// Clips sides to the overlay and converts them to its CSS pixels (see `to_platforms`).
+fn to_walls(
+    sides: &[(i32, i32, i32, bool, bool)],
+    origin: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> Vec<Wall> {
+    let (width, height) = (size.width as f64 / scale, size.height as f64 / scale);
+    let to_css = |v: i32, o: i32| ((v - o) as f64 / scale).round();
+    sides
+        .iter()
+        .filter_map(|&(x, t, b, left, reaches_top)| {
+            let x = to_css(x, origin.x);
+            let top = to_css(t, origin.y).max(0.0);
+            let bottom = to_css(b, origin.y).min(height);
+            // trèo lên được chỉ khi mép trên cũng là chỗ đứng (đủ xa đỉnh màn hình)
+            let over = reaches_top && top >= PLATFORM_MIN_TOP_GAP;
+            (x > 0.0 && x < width && bottom - top >= WALL_MIN_HEIGHT)
+                .then_some(Wall { x, top, bottom, left, over })
+        })
+        .collect()
+}
+
 /// Top-level windows in z-order (front first), see `visible_edges`.
 #[cfg(windows)]
 fn list_windows() -> Vec<(Rect, bool)> {
@@ -296,6 +357,7 @@ fn list_windows() -> Vec<(Rect, bool)> {
 fn spawn_platform_tracker(app: AppHandle) {
     thread::spawn(move || {
         let mut last: Option<Vec<Platform>> = None;
+        let mut last_walls: Option<Vec<Wall>> = None;
         let mut geometry = None;
         let mut ticks: u32 = 0;
         loop {
@@ -318,10 +380,16 @@ fn spawn_platform_tracker(app: AppHandle) {
             let Some((origin, size, scale)) = geometry else {
                 continue;
             };
-            let platforms = to_platforms(&visible_edges(&list_windows()), origin, size, scale);
+            let windows = list_windows();
+            let platforms = to_platforms(&visible_edges(&windows), origin, size, scale);
             if reemit || last.as_ref() != Some(&platforms) {
                 let _ = window.emit("platforms", &platforms);
                 last = Some(platforms);
+            }
+            let walls = to_walls(&visible_sides(&windows), origin, size, scale);
+            if reemit || last_walls.as_ref() != Some(&walls) {
+                let _ = window.emit("walls", &walls);
+                last_walls = Some(walls);
             }
         }
     });
@@ -496,6 +564,24 @@ mod tests {
         assert_eq!(
             visible_edges(&windows),
             vec![(0, 50, 200), (150, 400, 200), (0, 400, 50), (300, 500, 20)]
+        );
+    }
+
+    #[test]
+    fn sides_hidden_by_front_windows() {
+        let windows = [
+            (rect(300, 0, 500, 150), true),
+            (rect(100, 100, 400, 400), true),
+            (rect(0, 0, 50, 50), false),
+        ];
+        assert_eq!(
+            visible_sides(&windows),
+            vec![
+                (300, 0, 150, true, true),
+                (500, 0, 150, false, true),
+                (100, 100, 400, true, true),
+                (400, 150, 400, false, false),
+            ]
         );
     }
 

@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { loadConfig, onConfigChanged, SUMMON_EVENT, type SummonPayload } from "./config";
 import { ClickThroughController } from "./core/clickThrough";
-import { initPlatforms } from "./core/platforms";
+import { initPlatforms, initWalls } from "./core/platforms";
 import { Stage } from "./core/stage";
 import { attachPetPointer } from "./pets/interaction";
 import { PetManager } from "./pets/petManager";
@@ -54,6 +54,7 @@ function frame() {
 
 clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
+initWalls().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
 listen<SummonPayload>(SUMMON_EVENT, (e) => pets.summon(e.payload.id, dropX())).catch((err) => console.error(err));
 refreshPrimaryCenter().catch((err) => console.error(err));

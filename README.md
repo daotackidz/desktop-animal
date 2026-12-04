@@ -32,7 +32,7 @@ App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click 
 
 Pet tự đi lại, ngồi, ngủ (cuộn tròn hoặc nằm nghiêng), vươn vai khi thức dậy, ăn vặt, chơi đồ chơi; rơi mạnh thì chóng mặt (sao quay quanh đầu), bị ném nhanh thì cuộn tròn lộn vòng. Chim và rồng thỉnh thoảng bay một vòng rồi đáp xuống.
 
-Pet đứng và đi được trên **mép trên các cửa sổ** đang hiện (không tính cửa sổ maximize); đi tới đầu mép thì quay lại hoặc nhảy xuống, cửa sổ di chuyển hay đóng thì pet rơi theo.
+Pet đứng và đi được trên **mép trên các cửa sổ** đang hiện (không tính cửa sổ maximize); đi tới đầu mép thì quay lại hoặc nhảy xuống, cửa sổ di chuyển hay đóng thì pet rơi theo. Pet còn **leo tường**: chạm mép màn hình hoặc cạnh bên của cửa sổ (chạm xuống gần chân) thì có thể leo lên; leo hết cạnh cửa sổ thì trèo lên mép trên và đi tiếp, đoạn cạnh bị che thì bám một lúc rồi nhảy xuống.
 
 **Cho ăn** (menu khay, hoặc chạy `desktop-animal.exe --feed` khi app đang chạy): một chiếc bánh rơi xuống, các pet chạy tới giành, con đến trước được ăn. Hai pet gặp nhau thì chào nhau hoặc chơi đuổi bắt.
 
@@ -58,7 +58,7 @@ Bản release, 1 pet, overlay phủ 2 màn hình 1920x1080: khoảng 4–7% củ
 | Overlay window | `src-tauri/src/lib.rs` | Cửa sổ trong suốt, luôn trên cùng, không chiếm focus, phủ work area (chừa taskbar, tự khớp lại khi đổi độ phân giải); tray menu; cửa sổ Cài đặt tạo khi cần; single-instance; autostart |
 | Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust đọc vị trí chuột toàn cục (`GetCursorPos`, ~30Hz) và gửi qua event `cursor-pos` khi đổi |
 | Click-through | `src/core/clickThrough.ts` | Hit-test pet; chỉ bắt chuột khi con trỏ nằm trên pet, còn lại click xuyên qua |
-| Platforms | `src-tauri/src/lib.rs`, `src/core/platforms.ts` | Thread Rust liệt kê mép trên các cửa sổ nhìn thấy (bỏ phần bị che), gửi qua event `platforms`; `floorBelow()` tìm mặt đỡ dưới chân pet |
+| Platforms | `src-tauri/src/lib.rs`, `src/core/platforms.ts` | Thread Rust liệt kê mép trên và cạnh bên các cửa sổ nhìn thấy (bỏ phần bị che), gửi qua event `platforms` / `walls`; `floorBelow()` tìm mặt đỡ dưới chân pet, `wallAhead()` tìm cạnh để leo |
 | Stage | `src/core/stage.ts` | Canvas toàn màn hình, xử lý DPI |
 | Sprites | `src/sprites/` | Định dạng pixel-art theo *role* (`types.ts`), đổi màu palette-swap (`palette.ts`), ghép frame từ các bộ phận (`compose.ts`), cache canvas, animator; dữ liệu 6 pet 48x40 trong `pets/` |
 | Pets | `src/pets/` | `pet.ts`: vật lý (trọng lực, nảy, ném) + máy trạng thái hành vi; `interaction.ts`: click/kéo/double-click; `petManager.ts`: đồng bộ pet theo cấu hình |

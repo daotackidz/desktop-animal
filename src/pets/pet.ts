@@ -1,6 +1,6 @@
 import type { PetConfig } from "../config";
 import type { Point, Rect } from "../core/clickThrough";
-import { floorBelow } from "../core/platforms";
+import { floorBelow, wallAhead, wallStillThere, type Wall } from "../core/platforms";
 import type { Stage } from "../core/stage";
 import type { Effects } from "../effects/effects";
 import { Animator } from "../sprites/animator";
@@ -43,6 +43,8 @@ const CLIMB_CHANCE = 0.5; // chạm tường màn hình: leo lên thay vì quay 
 const CLIMB_SPEED = 30;
 const CLIMB_HOLD: [number, number] = [1.5, 4]; // bám tường nghỉ trước khi nhảy xuống
 const CLIMB_JUMP = { vx: 220, vy: -260 };
+const WINDOW_CLIMB_CHANCE = 0.5; // gặp cạnh cửa sổ: leo lên thay vì đi qua
+const CLIMB_OVER_REACH = 0.6; // leo tới khi đầu nhô qua mép trên chừng này chiều cao thì trèo lên
 
 const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
@@ -134,6 +136,8 @@ export class Pet {
   private food: Point | null = null;
   /** Climb: y (top-left) where the pet stops and clings to the wall. */
   private climbTop = 0;
+  /** Window side being climbed; null on a screen edge. */
+  private climbWall: Wall | null = null;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -202,6 +206,7 @@ export class Pet {
       // occasionally change direction (walls also turn pets around in update)
       this.facing = this.facing === 1 ? -1 : 1;
     }
+    if (state !== "climb") this.climbWall = null;
     this.state = state;
     this.stateTime = 0;
     this.effectTimer = 0;
@@ -373,6 +378,13 @@ export class Pet {
       this.updateSeek(dt, effects, this.food, floorY, maxX);
     } else if (this.state === "walk" || this.state === "run") {
       let x = this.x + this.facing * this.moveSpeed(this.state === "run") * dt;
+      const lead = this.facing === 1 ? this.width : 0;
+      const wall = this.has("climb") ? wallAhead(this.x + lead, x + lead, this.facing, floorY, this.height) : null;
+      if (wall && Math.random() < WINDOW_CLIMB_CHANCE) {
+        this.x = wall.x - lead;
+        this.startWindowClimb(wall);
+        return;
+      }
       if (x <= 0 || x >= maxX) {
         x = clamp(x, 0, maxX);
         if (this.has("climb") && Math.random() < CLIMB_CHANCE) {
@@ -476,15 +488,37 @@ export class Pet {
     this.stateDuration = Infinity;
   }
 
+  /** Climb the side of a window: all the way up to step onto its top edge, or as far as it is visible. */
+  private startWindowClimb(wall: Wall): void {
+    this.enter("climb");
+    this.climbWall = wall;
+    this.climbTop = wall.over ? wall.top - this.height * CLIMB_OVER_REACH : Math.max(wall.top, this.y - rand(0.5, 2) * this.height);
+    this.stateDuration = Infinity;
+  }
+
   /** Bám tường ở độ cao đích: dừng animation để pet đứng yên trên tường. */
   private get clinging(): boolean {
     return this.state === "climb" && this.y <= this.climbTop;
   }
 
   private updateClimb(dt: number): void {
+    const wall = this.climbWall;
+    if (wall && !wallStillThere(wall)) {
+      // cửa sổ di chuyển/đóng: tuột tay rơi thẳng xuống
+      this.vx = this.vy = 0;
+      this.enter("fall");
+      return;
+    }
     if (!this.clinging) {
       this.y = Math.max(this.climbTop, this.y - CLIMB_SPEED * this.sizeFactor * dt);
       if (this.clinging) this.stateDuration = this.stateTime + rand(...CLIMB_HOLD);
+    }
+    if (wall?.over && this.clinging && !this.food) {
+      // lên tới đỉnh: trèo qua mép, đứng lên trên cửa sổ rồi đi tiếp
+      this.y = wall.top - this.height;
+      this.x = wall.left ? wall.x : wall.x - this.width;
+      this.enter("walk");
+      return;
     }
     // có bánh thì nhảy xuống ngay
     if (this.stateTime < this.stateDuration && !this.food) return;
