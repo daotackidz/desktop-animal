@@ -26,7 +26,7 @@ export interface AppConfig {
 }
 
 export const LIMITS = {
-  scale: { min: 1, max: 4, default: 2 },
+  scale: { min: 1, max: 4, default: 1 },
   speed: { min: 0.5, max: 2, default: 1 },
   maxPets: 12,
 } as const;
