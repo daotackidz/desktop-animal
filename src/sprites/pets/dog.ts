@@ -173,70 +173,80 @@ const RUN: [number, number, number, number, [number, number][]][] = [
 ];
 const run = RUN.map(([bx, by, bw, bh, feet], f) => pose({ bx, by, bw, bh, feet, ears: "back", mouth: "tongue", wag: f % 2 ? -1 : 1 }));
 
-/** Thân ngồi: đùi sau tròn (cung bóng), ngực accent. */
-function sitBody(dx = 0): Part {
+/** Thân ngồi dựng chéo: đùi sau tròn phía sau, lưng xiên lên đầu, ngực accent ưỡn ra trước. */
+function sitBody(dx: number, breath: number): Part {
   const g = layer();
-  put(g, ellipse(14 + dx, 31.5, 8.5, 7.5), "b");
-  put(g, ellipse(21 + dx, 27, 6.5, 10.5), "b");
+  put(g, ellipse(13 + dx, 31.5, 8, 7), "b");
+  put(g, ellipse(18 + dx, 25.5 - breath, 6.5, 8.5), "b");
+  put(g, ellipse(24 + dx, 22.5 - breath, 6.2 + breath * 0.3, 9.5), "b");
   shade(g);
-  put(g, ellipse(25 + dx, 28, 3.2, 8.5), "a", true);
-  put(g, ellipse(14 + dx, 31.5, 7.5, 6.6).filter(([x, y]) => x > 14 + dx && y < 33 && Math.hypot((x + 0.5 - 14 - dx) / 7.5, (y + 0.5 - 31.5) / 6.6) > 0.82), "s", true);
+  put(g, ellipse(27.5 + dx, 25.5 - breath, 3.6 + breath * 0.3, 7.5), "a", true);
+  // Cung bóng tách đùi sau khỏi thân.
+  put(g, ellipse(13 + dx, 31.5, 6.6, 6).filter(([x, y]) => x > 10 + dx && y < 36 && Math.hypot((x + 0.5 - 13 - dx) / 6.6, (y + 0.5 - 31.5) / 6) > 0.8), "s", true);
   return whole(g);
 }
 
 interface Sit extends Face {
   wag?: number;
   sway?: number;
+  /** Nhịp thở: ngực nhô lên 1px, đầu nhích theo. */
+  breath?: number;
   paw?: Point;
 }
-function sitFrame({ wag = 0, sway = 0, paw, ...face }: Sit, extra: Part[] = []): Frame {
+function sitFrame({ wag = 0, sway = 0, breath = 0, paw, ...face }: Sit, extra: Part[] = []): Frame {
   return compose(W, H, [
-    tail([[8, 35], [4, 36], [1 + wag, 33 - Math.abs(wag)]]),
-    sitBody(sway),
-    whole(put(layer(), ellipse(22 + sway, 37.6, 3.4, 1.4), "a")),
-    leg(true, [28 + sway, 28], [28 + sway, FLOOR]),
-    leg(false, [24 + sway, 28], paw ?? [24 + sway, FLOOR]),
+    tail([[8, 34], [4, 33], [2 + wag, 29 - Math.abs(wag) + (wag < 0 ? 3 : 0)]]),
+    leg(true, [29 + sway, 28], [29 + sway, FLOOR]),
+    sitBody(sway, breath),
+    whole(put(layer(), ellipse(20 + sway, 37.6, 3.6, 1.4), "a")),
+    leg(false, [25 + sway, 28], paw ?? [25 + sway, FLOOR]),
     ...extra,
-    ...head(face, 13 + sway * 2, 1),
+    ...head(face, 17 + sway * 2, 2 - breath),
   ]);
 }
 
 const SIT: Sit[] = [
-  { mouth: "tongue" }, { mouth: "tongue" }, { mouth: "tongue", eyes: "happy" }, { mouth: "tongue", eyes: "happy" },
-  {}, { eyes: "blink" }, {}, { ears: "perk" }, { ears: "perk" }, { mouth: "tongue", eyes: "happy" },
+  { mouth: "tongue" }, { mouth: "tongue", breath: 1 }, { mouth: "tongue", eyes: "happy" }, { mouth: "tongue", eyes: "happy", breath: 1 },
+  {}, { breath: 1 }, { eyes: "blink" }, { breath: 1 }, { ears: "perk" }, { ears: "perk", breath: 1 }, { mouth: "tongue", eyes: "happy" }, { mouth: "tongue", breath: 1 },
 ];
-const sit = SIT.map((s, i) => sitFrame({ ...s, wag: i % 2 ? 3 : 0 }));
+const sit = SIT.map((s, i) => sitFrame({ ...s, wag: [0, 2, 3, 2, 0, -2][i % 6] }));
 
 const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: "tongue", ears: i % 2 ? "flap" : "flop" }));
 
-const sleep = [0, 1].map((b) =>
-  compose(W, H, [
-    whole(shade(put(layer(), ellipse(21, 32.4 - b * 0.4, 15, 6.6 + b * 0.5), "b"))),
-    tail([[7, 34], [10, 37], [18, 37]]),
-    ...head({ eyes: "sleep", mouth: "chew" }, 20, 18),
-  ]),
-);
-
-/** Nằm nghiêng: chân duỗi ra trước, cằm gối lên bàn chân, bụng phập phồng. */
-function lying(b: number, face: Face, extra: Part[] = [], dy = 0): Frame {
+/** Cuộn tròn ngủ: lưng cong tròn, đùi sau phía trái, mõm gối lên đuôi quấn trước; lưng phồng xẹp theo nhịp thở. */
+const sleep = [0, 1, 2, 1].map((b) => {
   const g = layer();
-  put(g, ellipse(15, 33 - b * 0.25, 13.5, 5 + b * 0.5, 2.2), "b");
+  put(g, ellipse(20, 30.5 - b * 0.4, 16, 7.8 + b * 0.4, 2.1), "b");
+  put(g, ellipse(11, 30.5 - b * 0.4, 8, 7.8 + b * 0.4), "b");
   shade(g);
-  put(g, ellipse(17, 37.5, 9, 1.6 + b * 0.4), "a", true);
-  const paws = layer();
-  put(paws, ellipse(30, 37.4, 3.4, 1.7), "a");
-  put(paws, ellipse(38, 37.6, 3.4, 1.6), "a");
+  put(g, ellipse(11, 31, 6.3, 6).filter(([x, y]) => x > 9 && y < 36 && Math.hypot((x + 0.5 - 11) / 6.3, (y + 0.5 - 31) / 6) > 0.8), "s", true);
   return compose(W, H, [
-    tail([[4, 33], [1, 35], [1, 37]]),
-    leg(true, [8, 35], [1, 36]),
     whole(g),
-    leg(false, [10, 36], [3, FLOOR]),
-    ...head(face, 20, 17 + dy),
-    whole(paws),
+    ...head({ eyes: "sleep", mouth: "chew", ears: b === 2 ? "perk" : "flop" }, 21, 18 - (b > 0 ? 1 : 0)),
+    tail([[5, 33], [8, 37], [28, 37], [34, 36 - (b === 2 ? 1 : 0)]]),
+  ]);
+});
+
+/** Nằm sấp kiểu bánh mì: thân dài tròn, hai chân trước duỗi ra trước, cằm gác lên bàn chân; lưng phập phồng. */
+function lying(b: number, face: Face, extra: Part[] = [], dy = 0, wag = 0): Frame {
+  const g = layer();
+  put(g, ellipse(18, 31 - b * 0.3, 16, 7 + b * 0.3, 2.4), "b");
+  put(g, ellipse(10, 30.5 - b * 0.3, 7.5, 7.8 + b * 0.3), "b");
+  shade(g);
+  put(g, ellipse(10, 31, 6, 6).filter(([x, y]) => x > 8 && y < 36 && Math.hypot((x + 0.5 - 10) / 6, (y + 0.5 - 31) / 6) > 0.8), "s", true);
+  put(g, ellipse(24, 37.6, 8, 1.4), "a", true);
+  return compose(W, H, [
+    tail([[4, 34], [1, 35], [1 + wag, 31 - wag]]),
+    leg(true, [28, 34], [40, 35]),
+    whole(g),
+    whole(put(layer(), ellipse(15, 37.6, 3.6, 1.4), "a")),
+    ...head(face, 19, 14 + dy),
+    leg(false, [27, 36], [42, 37]),
     ...extra,
   ]);
 }
-const lie = [0, 1, 2, 1].map((b) => lying(b, { eyes: "sleep", mouth: "chew" }));
+const LIE: [number, Ears, number][] = [[0, "flop", 0], [1, "flop", 0], [2, "flop", 2], [1, "flop", 0], [0, "perk", 0], [1, "flop", 0], [2, "flop", 0], [1, "flop", 2]];
+const lie = LIE.map(([b, ears, wag]) => lying(b, { eyes: "sleep", mouth: "chew", ears }, [], 0, wag));
 
 /** Xương 'w' nằm giữa hai bàn chân. */
 function bone(dx: number): Part {
@@ -377,11 +387,11 @@ const dog: PetSpriteSet = {
     idle: { frames: idle, fps: 8, loop: true },
     walk: { frames: walk, fps: 11, loop: true },
     run: { frames: run, fps: 14, loop: true },
-    sit: { frames: sit, fps: 6, loop: true },
-    sleep: { frames: sleep, fps: 1.2, loop: true },
+    sit: { frames: sit, fps: 5, loop: true },
+    sleep: { frames: sleep, fps: 2, loop: true },
     fall: { frames: fall, fps: 8, loop: true },
     drag: { frames: drag, fps: 6, loop: true },
-    lie: { frames: lie, fps: 2, loop: true },
+    lie: { frames: lie, fps: 3, loop: true },
     eat: { frames: eat, fps: 4, loop: true },
     play: { frames: play, fps: 8, loop: true },
     stretch: { frames: stretch, fps: 5, loop: false },

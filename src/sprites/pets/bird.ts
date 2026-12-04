@@ -186,19 +186,78 @@ const RUN: Pose[] = [
 ];
 const run = RUN.map((p) => pose(p));
 
-const SIT_BASE: Pose = { squash: 4, dy: 3 };
-const SIT: Pose[] = [
-  {}, {}, { hdy: 1 }, {}, { eyes: "happy" }, { eyes: "happy", hdy: 1 }, { eyes: "happy" }, {}, { eyes: "blink" }, { hdx: 1 }, { hdx: 1 }, {},
+/** Thân xù lông tròn: các chỏm lông dựng quanh lưng; `ruff` đổi pha chỏm để lông lay nhẹ. */
+function puffBody(cx: number, cy: number, rx: number, ry: number, ruff: number): Part {
+  const g = layer();
+  put(g, ellipse(cx, cy, rx, ry, 2.1), "b");
+  for (let k = 0; k < 6; k++) {
+    const t = Math.PI * (0.95 + k * 0.14 + (ruff % 2) * 0.05);
+    put(g, ellipse(cx + Math.cos(t) * (rx - 0.5), cy + Math.sin(t) * (ry - 0.5), 1.8, 1.6), "b");
+  }
+  shade(g);
+  put(g, ellipse(cx + rx * 0.3, cy + ry * 0.4, rx * 0.62, ry * 0.7), "a", true);
+  return whole(g);
+}
+
+/** Ngón chân thu dưới bụng, chỉ ló đầu ngón. */
+function tucked(x: number): Part {
+  return whole(put(layer(), [[x, FLOOR], [x + 1, FLOOR], [x + 4, FLOOR], [x + 5, FLOOR]], "y"));
+}
+
+interface Rest extends Face {
+  /** Nhịp thở: thân phồng thêm, đầu nhô lên. */
+  breath?: number;
+  sway?: number;
+  ruff?: number;
+  tailA?: number;
+  hdy?: number;
+}
+/** Ngồi xù lông: thân tròn chạm đất, chân thu lại, đầu rúc vào cổ, cánh xếp, đuôi chúc xuống. */
+function perch({ breath = 0, sway = 0, ruff = 0, tailA = 165, hdy = 0, ...face }: Rest): Frame {
+  const cx = 22 + sway;
+  const ry = 8.6 + breath * 0.4;
+  const cy = FLOOR + 0.5 - ry;
+  return compose(W, H, [
+    tail([cx - 10, cy + 2], tailA, 8),
+    puffBody(cx, cy, 12.5 + breath * 0.4, ry, ruff),
+    tucked(cx - 1),
+    wing([cx + 3, cy - 2], 168, 12, 4.5),
+    ...head(16 + sway * 2, 6 - breath + hdy, face),
+  ]);
+}
+
+const SIT: Rest[] = [
+  {}, { breath: 1 }, { breath: 1, ruff: 1 }, { ruff: 1 }, { eyes: "happy" }, { eyes: "happy", breath: 1 }, { breath: 1, tailA: 172 }, { tailA: 160 },
+  { eyes: "blink" }, { breath: 1 }, { breath: 1, ruff: 1, hdy: 1 }, { hdy: 1, ruff: 1 },
 ];
-const sit = SIT.map((p) => pose({ ...SIT_BASE, ...p }));
+const sit = SIT.map((p) => perch(p));
 
-const dizzy = [0, 1, 0, -1].map((s, i) => pose({ ...SIT_BASE, hdx: s, eyes: "dizzy", beak: i % 2 ? "open" : "shut" }));
+const dizzy = [0, 1, 0, -1].map((s, i) => perch({ sway: s, eyes: "dizzy", beak: i % 2 ? "open" : "shut", ruff: i }));
 
-// Rúc đầu ra sau vào lông lưng: đầu lật ngược, cánh phủ lên mỏ.
-const sleep = [0, 1].map((b) => pose({ squash: 5 + b, dy: 4, flip: true, hdx: -7, hdy: 1, eyes: "sleep", wingA: 175 }));
+// Rúc đầu ra sau vào lông lưng: thân tròn xù, đầu lật ngược gối lên lưng, ngực phập phồng.
+const sleep = [0, 1, 2, 1].map((b) => {
+  const ry = 8.8 + b * 0.4;
+  const cy = FLOOR + 0.5 - ry;
+  return compose(W, H, [
+    tail([12, cy + 2], 168, 8),
+    puffBody(22, cy, 13 + b * 0.3, ry, b),
+    ...head(8, 10 - (b > 1 ? 1 : 0), { eyes: "sleep" }, true),
+    wing([24, cy - 1], 172, 13, 5),
+  ]);
+});
 
-// Ngủ gật xù lông: đầu thụt vào thân.
-const lie = [0, 1, 2, 1].map((b) => pose({ squash: 4 + b * 0.5, dy: 4, hdy: 2, eyes: "sleep" }));
+// Nằm ấp sát đất kiểu bánh mì: thân dài bẹt chạm đất, cổ rụt, cánh xếp; thở phập phồng, chỏm lông và đuôi khẽ lay.
+const LIE: [number, number, Eyes][] = [[0, 0, "sleep"], [1, 0, "sleep"], [2, 1, "sleep"], [1, 1, "sleep"], [0, 0, "sleep"], [1, 0, "lid"], [2, 1, "sleep"], [1, 1, "sleep"]];
+const lie = LIE.map(([b, ruff, eyes]) => {
+  const ry = 7 + b * 0.3;
+  const cy = FLOOR + 0.5 - ry;
+  return compose(W, H, [
+    tail([9, cy + 1], 180 - ruff * 6, 9),
+    puffBody(22, cy, 15, ry, ruff),
+    wing([22, cy - 2], 172, 14, 4.5),
+    ...head(19, 11 - (b > 1 ? 1 : 0), { eyes }),
+  ]);
+});
 
 const fall = [0, 1].map((k) => pose({ dy: -2, lift: 1, eyes: "wide", beak: "open", wingA: 230 + k * 25, farWingA: 250 + k * 25, wingL: 14, wingOver: true, shoulderDx: -8, tailA: 170 + k * 15 }));
 
@@ -318,10 +377,10 @@ const bird: PetSpriteSet = {
     walk: { frames: walk, fps: 10, loop: true },
     run: { frames: run, fps: 12, loop: true },
     sit: { frames: sit, fps: 4, loop: true },
-    sleep: { frames: sleep, fps: 1.2, loop: true },
+    sleep: { frames: sleep, fps: 2, loop: true },
     fall: { frames: fall, fps: 8, loop: true },
     drag: { frames: drag, fps: 6, loop: true },
-    lie: { frames: lie, fps: 2, loop: true },
+    lie: { frames: lie, fps: 3, loop: true },
     eat: { frames: eat, fps: 6, loop: true },
     play: { frames: play, fps: 5, loop: true },
     stretch: { frames: stretch, fps: 5, loop: false },

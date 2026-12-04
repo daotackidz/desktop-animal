@@ -5,7 +5,7 @@ const W = 48;
 const H = 40;
 
 type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "dizzy";
-type Ears = "up" | "flop" | "back" | "flat";
+type Ears = "up" | "flop" | "back" | "flat" | "twitch";
 type Mouth = "w" | "chew" | "open";
 
 // Mắt 5x6 nhìn nghiêng: 2 điểm sáng 'w'.
@@ -29,6 +29,7 @@ const EARS: Record<Ears, [number, number]> = {
   flop: [-8, -105],
   back: [-50, -62],
   flat: [-80, -88],
+  twitch: [-8, -40],
 };
 
 interface Face {
@@ -202,49 +203,55 @@ const IDLE: Pose[] = [
 ];
 const idle = IDLE.map((p) => hop(p));
 
-/** Ngồi dựng người: lưng thẳng, hai tay thu trước ngực. */
-function upright(face: Face, sway = 0): Frame {
+/** Ngồi kiểu thỏ: đùi sau tròn phía sau, lưng gù dựng chéo lên, hai chân trước chống thẳng xuống. */
+function upright(face: Face, { br = 0, sway = 0, tail = 0 } = {}): Frame {
   const g = layer();
-  put(g, ellipse(16, 32, 9.5, 6.6), "b");
-  put(g, ellipse(21 + sway, 28, 7, 9.5), "b");
+  put(g, ellipse(14, 31.5 - br * 0.5, 9, 7 + br * 0.5), "b");
+  put(g, tilted(22 + sway * 0.5, 25.5 - br, 7.5, 11, 32), "b");
   shade(g);
-  put(g, ellipse(24.5 + sway, 29, 3.5, 7), "a", true);
+  put(g, tilted(27 + sway * 0.5, 28.5 - br, 3, 7, 25), "a", true);
+  // Nếp đùi sau: cung tối tách đùi khỏi thân.
+  put(g, stroke([[20, 34], [20, 30], [17, 27], [13, 26]], 1).filter(([x, y]) => g[y]?.[x] !== "."), "s");
   return compose(W, H, [
+    paw(31 + sway, 28 - br, 32 + sway, 36, true),
     whole(g),
-    foot(12, 37, 22, 37),
-    puff(6.5, 30),
-    ...head(face, 14 + sway * 2, 11),
-    paw(25 + sway, 30, 28 + sway, 33, true),
-    paw(23 + sway, 30, 26 + sway, 34),
+    foot(8, 37, 21, 37),
+    puff(5.5 + tail, 31),
+    ...head(face, 19 + sway, 11 - br),
+    paw(29 + sway, 29 - br, 29 + sway, 36),
   ]);
 }
-const SIT: Face[] = [{}, { sniff: true }, {}, { eyes: "happy" }, { eyes: "happy", sniff: true }, { eyes: "happy" }, {}, { eyes: "blink" }, { ears: "flop" }, { ears: "flop" }];
-const sit = SIT.map((f) => upright(f));
+// Ngồi: thở (ngực nhô 1px), khịt mũi, giật tai, chớp mắt, vẫy đuôi bông.
+const SIT: [Face, number, number][] = [
+  [{}, 0, 0], [{ sniff: true }, 0, 0], [{}, 1, 0], [{ sniff: true }, 1, 0], [{}, 0, 1], [{ ears: "twitch" }, 0, 0],
+  [{}, 0, 0], [{ sniff: true }, 1, 0], [{ eyes: "blink" }, 1, 0], [{}, 0, 0], [{ sniff: true }, 0, -1], [{ eyes: "happy" }, 1, 0],
+];
+const sit = SIT.map(([f, br, tail]) => upright(f, { br, tail }));
 
-const dizzy = [0, 1, 0, -1].map((s, i) => upright({ eyes: "dizzy", ears: i % 2 ? "flop" : "back", mouth: "open" }, s));
+const dizzy = [0, 1, 0, -1].map((s, i) => upright({ eyes: "dizzy", ears: i % 2 ? "flop" : "back", mouth: "open" }, { sway: s }));
 
-/** Ngủ kiểu bánh mì: tai ép dọc lưng. */
-const sleep = [0, 1].map((b) =>
-  compose(W, H, [
-    whole(shade(put(layer(), ellipse(20, 32.3 - b * 0.4, 14, 6.6 + b * 0.5), "b"))),
-    puff(6.5, 31),
-    ...head({ eyes: "sleep", ears: "flat", mouth: "chew" }, 22, 18),
-  ]),
-);
+/** Ngủ cuộn tròn kiểu bánh mì: lưng gù tròn, đầu rúc xuống, tai ép dọc lưng; ngực phập phồng. */
+const sleep = [0, 1, 1, 0].map((b) => {
+  const g = layer();
+  put(g, ellipse(19, 31 - b * 0.5, 14, 7.5 + b * 0.5), "b");
+  shade(g);
+  put(g, ellipse(26, 37, 8, 1.5), "a", true);
+  return compose(W, H, [whole(g), puff(5.5, 31), ...head({ eyes: "sleep", ears: "flat", mouth: "chew" }, 21, 19)]);
+});
 
-/** Nằm nghiêng duỗi dài (flop): chân sau duỗi ra sau. */
+/** Nằm sấp duỗi dài (flop): cằm gác lên hai chân trước duỗi ra trước, chân sau duỗi ra sau. */
 const lie = [0, 1, 2, 1].map((b) => {
   const g = layer();
-  put(g, ellipse(19, 33.3 - b * 0.25, 14, 4.6 + b * 0.5, 2.2), "b");
+  put(g, ellipse(18, 32.5 - b * 0.25, 14.5, 5.8 + b * 0.25), "b");
   shade(g);
-  put(g, ellipse(22, 37, 9, 1.6 + b * 0.4), "a", true);
   return compose(W, H, [
-    foot(8, 35, 1, 37, true),
+    foot(8, 36, 1, 37, true),
+    paw(34, 36, 44, 36, true),
     whole(g),
-    foot(10, 36, 2, 37),
-    puff(7, 30),
-    paw(30, 35, 35, 37),
-    ...head({ eyes: "sleep", ears: "flat", mouth: "chew" }, 21, 18),
+    foot(10, 37, 3, 37),
+    puff(5.5, 30),
+    ...head({ eyes: b === 2 ? "sleep" : "blink", ears: "flat", mouth: "w" }, 20, 18),
+    paw(31, 37, 42, 37),
   ]);
 });
 
@@ -352,8 +359,8 @@ const rabbit: PetSpriteSet = {
     idle: { frames: idle, fps: 5, loop: true },
     walk: { frames: walk, fps: 11, loop: true },
     run: { frames: run, fps: 13, loop: true },
-    sit: { frames: sit, fps: 4, loop: true },
-    sleep: { frames: sleep, fps: 1.2, loop: true },
+    sit: { frames: sit, fps: 5, loop: true },
+    sleep: { frames: sleep, fps: 2, loop: true },
     fall: { frames: fall, fps: 8, loop: true },
     drag: { frames: drag, fps: 6, loop: true },
     lie: { frames: lie, fps: 2, loop: true },

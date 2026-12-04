@@ -49,12 +49,6 @@ interface Blob extends Face {
 }
 
 const layer = () => grid(W, H);
-/** Tô chi tiết lên các ô đã có màu của một part. */
-function paint(p: Part, pts: readonly Point[], c: string): void {
-  const g = p.px.map((r) => [...r]);
-  put(g, pts.map(([x, y]) => [x - p.x, y - p.y] as Point), c, true);
-  (p as { px: readonly string[] }).px = g.map((r) => r.join(""));
-}
 const whole = (g: string[][]): Part => part(g, 0, 0);
 
 /** Tai tròn nhỏ có lòng hồng; tai xa tối hơn. */
@@ -180,26 +174,27 @@ interface Sit extends Face {
 }
 function sitFrame({ sway = 0, lift = 0, tilt = 0, bob = 0, ...face }: Sit, extra: Part[] = [], over: Part[] = []): Frame {
   const sx = 21 + sway;
-  const [farEar, body, nearEar] = blob({ b: [sx, 30.6 + bob * 0.5, 10, 8.2], h: [sx + 1.5, 19 + bob], tilt, belly: [sx + 5, 31, 4.5, 6.5], ...face });
-  // Đùi sau: cung bóng trên thân + bàn chân hồng chìa ra trước.
-  const arc: Point[] = [];
-  for (let d = -170; d <= -30; d += 10) {
-    const t = (d * Math.PI) / 180;
-    arc.push([Math.round(sx - 1.5 + 5.5 * Math.cos(t)), Math.round(35 + bob * 0.5 + 4.5 * Math.sin(t))]);
-  }
-  paint(body, arc, "s");
+  const [farEar, body, nearEar] = blob({ b: [sx, 31 + bob * 0.5, 10, 7.8 - bob * 0.5], h: [sx + 1.5, 19 + bob], tilt, belly: [sx + 5, 30.5 + bob * 0.5, 4.5, 6.5], ...face });
+  // Đùi sau gập tròn phía sau, ngồi bệt trên mặt đất; bàn chân sau hồng chìa ra trước.
+  const thigh = layer();
+  put(thigh, ellipse(sx - 3.5, 34.2, 6, 4.4), "b");
+  shade(thigh);
   const feet = layer();
-  put(feet, ellipse(sx + 5.5, 37.8, 2.6, 1.1), "p");
-  put(feet, [[sx + 7, 37], [sx + 8, 38]], "p");
+  put(feet, ellipse(sx + 3.5, 37.6, 3.4, 1.3), "p");
+  put(feet, [[sx + 6, 37], [sx + 7, 38]], "p");
+  // Hai tay ôm trước ngực: tay gần 'b', bàn tay xa chỉ ló chóp hồng phía trên.
   const arm = layer();
-  put(arm, stroke([[sx + 4, 28 + bob], [sx + 7, 28 + bob - lift]], 2), "b");
-  put(arm, [[sx + 4, 27 + bob], [sx + 5, 27 + bob - (lift > 1 ? 1 : 0)]], "l", true);
-  put(arm, ellipse(sx + 8.2, 28.4 + bob - lift, 1.3, 1.4), "p");
-  return compose(W, H, [farEar, body, whole(feet), ...extra, whole(arm), ...over, nearEar]);
+  put(arm, stroke([[sx + 4, 28 + bob], [sx + 6, 29 + bob - lift]], 2), "b");
+  put(arm, [[sx + 4, 27 + bob]], "l", true);
+  put(arm, ellipse(sx + 7.6, 29.2 + bob - lift, 1.3, 1.3), "p");
+  put(arm, [[sx + 8, 27 + bob - lift]], "p");
+  return compose(W, H, [farEar, body, whole(feet), whole(thigh), ...extra, whole(arm), ...over, nearEar]);
 }
 
+// Ngồi: thở (ngực nhô 1px), hít mũi, xoa tay, chớp mắt, giật tai.
 const SIT: Sit[] = [
-  {}, {}, { tilt: -1 }, {}, { tilt: -1 }, {}, { lift: 1 }, { lift: 2, eyes: "happy" }, { lift: 1, eyes: "happy" }, {}, { eyes: "blink" }, {}, { ears: "twitch" }, {},
+  {}, { bob: -1 }, { bob: -1, tilt: -1 }, {}, { tilt: -1 }, { bob: -1 }, { bob: -1, lift: 1 }, { lift: 2, eyes: "happy" }, { lift: 1, eyes: "happy" },
+  {}, { bob: -1 }, { bob: -1, eyes: "blink" }, {}, { ears: "twitch" }, { bob: -1, ears: "twitch" }, {},
 ];
 const sit = SIT.map((s) => sitFrame(s));
 
@@ -246,23 +241,25 @@ const play = (
   }),
 );
 
-/** Hamster bánh kếp: nằm bẹp, chân sau duỗi thẳng ra sau lộ gan bàn chân hồng. */
+/** Nằm sấp duỗi dài: cằm gác lên hai tay duỗi ra trước, chân sau duỗi ra sau lộ gan bàn chân hồng. */
 const lie = [0, 1, 2, 1].map((b) => {
-  const [farEar, body, nearEar] = blob({ b: [21, 34.2 - b * 0.2, 13, 4.4 + b * 0.25], h: [30, 30], tilt: 1, eyes: "sleep", mouth: "chew", ears: b === 2 ? "twitch" : "up" });
+  const [farEar, body, nearEar] = blob({ b: [19.5, 31.6 - b * 0.3, 13.5, 6.8 + b * 0.3], h: [31.5, 30.5], tilt: 1, eyes: "sleep", mouth: "chew", ears: b === 2 ? "twitch" : "up" });
   return compose(W, H, [
-    foot(true, [12, 36], [4, 37], true),
+    foot(true, [11, 35], [4, 36], true),
+    foot(true, [34, 36], [42, FLOOR - 1]),
     farEar,
     body,
-    foot(false, [11, 37], [3, FLOOR], true),
-    whole(put(layer(), ellipse(39, 37.6, 1.8, 1.2), "p")),
+    foot(false, [10, 37], [2, FLOOR], true),
+    foot(false, [32, 37], [40, FLOOR]),
     nearEar,
   ]);
 });
 
-/** Ngủ: cuộn bánh bao, đầu rúc xuống, thở phập phồng. */
-const sleep = [0, 1].map((b) =>
-  compose(W, H, [...blob({ b: [21, 31.4 - b * 0.4, 12.5, 7 + b * 0.4], h: [29, 30], tilt: 1, eyes: "sleep", mouth: "chew", ears: "back" })]),
-);
+/** Ngủ: cuộn tròn bánh bao, đầu rúc xuống bụng, tai cụp; ngực phập phồng. */
+const sleep = [0, 1, 2, 1].map((b) => {
+  const [farEar, body, nearEar] = blob({ b: [22, 30.6 - b * 0.4, 12, 7.8 + b * 0.4], h: [29, 30.5], tilt: 2, eyes: "sleep", mouth: "w", ears: "back" });
+  return compose(W, H, [farEar, body, whole(put(layer(), ellipse(37.5, 36.6, 1.8, 1.3), "p")), nearEar]);
+});
 
 const fall = [0, 1].map((k) => {
   const [farEar, body, nearEar] = blob({ b: [21, 26, 10.5, 8], h: [28, 18], eyes: "wide", mouth: "open", ears: "back" });
@@ -363,8 +360,8 @@ const hamster: PetSpriteSet = {
     idle: { frames: idle, fps: 5, loop: true },
     walk: { frames: walk, fps: 12, loop: true },
     run: { frames: run, fps: 16, loop: true },
-    sit: { frames: sit, fps: 4, loop: true },
-    sleep: { frames: sleep, fps: 1.2, loop: true },
+    sit: { frames: sit, fps: 5, loop: true },
+    sleep: { frames: sleep, fps: 2, loop: true },
     fall: { frames: fall, fps: 8, loop: true },
     drag: { frames: drag, fps: 6, loop: true },
     lie: { frames: lie, fps: 2, loop: true },

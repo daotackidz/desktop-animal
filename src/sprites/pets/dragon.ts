@@ -237,55 +237,83 @@ const run = Array.from({ length: 6 }, (_, f) =>
   }),
 );
 
-/** Ngồi bệt: thân hạ thấp, hai chân duỗi về trước, đuôi vòng trên đất. */
-function sitFrame({ sway = 0, hold, ...face }: Face & { sway?: number; hold?: Part[]; hand?: Point }, hand: Point = [3, 4], extra: Part[] = []): Frame {
+/** Đùi sau gập tròn, bàn chân đặt phẳng trước đùi. */
+function haunch(c: Point, far = false): Part {
+  const g = layer();
+  put(g, ellipse(c[0], c[1], 5.6, 4.6), "b");
+  put(g, ellipse(c[0] + 5, FLOOR - 0.6, 3.4, 1.6), "b");
+  shade(g);
+  put(g, [[c[0] + 7, FLOOR], [c[0] + 8, FLOOR]], "w", true);
+  if (far) darken(g);
+  return whole(g);
+}
+
+interface SitPose extends Face {
+  sway?: number;
+  /** Thở: ngực/đầu nhô lên 1px. */
+  br?: number;
+  /** Chóp đuôi vẫy. */
+  flick?: number;
+  hold?: Part[];
+}
+/** Ngồi trên đùi sau: thân dựng chéo, hai tay chống thẳng xuống đất, đuôi vòng ra trước chân. */
+function sitFrame({ sway = 0, br = 0, flick = 0, hold, ...face }: SitPose, hand?: Point, extra: Part[] = []): Frame {
   const cx = 20 + sway;
-  const cy = 31;
+  const cy = 29 - br;
+  const sh: Point = [cx + 5, cy - 3];
+  const reach: Point = hand ?? [3, FLOOR - 1 - sh[1]];
   return compose(W, H, [
-    wing([cx - 1, cy - 7], 240, 12, true),
-    arm([cx + 6, cy - 4], [cx + 6 + hand[0], cy - 4 + hand[1]], true),
-    ...tail([[cx - 4, cy + 6], [cx - 10, cy + 7], [cx - 15, cy + 5], [cx - 16, cy]]),
-    leg([cx - 1, cy + 4], [cx + 5, FLOOR], true),
-    spikes([[cx - 5, cy - 6, 215], [cx - 7.5, cy - 2, 195]]),
-    body(cx, cy, 9, 7),
-    leg([cx + 3, cy + 5], [cx + 9, FLOOR]),
-    wing([cx - 3, cy - 6], 220, 12),
+    wing([cx - 2, cy - 7], 245, 12, true),
+    arm([sh[0] + 2, sh[1] - 1], [sh[0] + 3 + reach[0], sh[1] - 1 + reach[1] + (hand ? 0 : 1)], true),
+    spikes([[cx - 6, cy - 5, 210], [cx - 8.5, cy - 1, 190]]),
+    ...tail([[cx - 8, 33], [cx - 13, 35.5], [cx - 1, 36], [cx + 12, 35 - flick]]),
+    haunch([cx - 2, 33], true),
+    body(cx, cy, 8, 8.5),
+    haunch([cx - 5, 32.5]),
+    wing([cx - 4, cy - 6], 225, 12),
     ...(hold ?? []),
-    ...head(12 + sway * 2, 2, face),
-    arm([cx + 4, cy - 3], [cx + 4 + hand[0], cy - 3 + hand[1]]),
+    ...head(12 + sway * 2, 2 - br, face),
+    arm(sh, [sh[0] + reach[0], sh[1] + reach[1]]),
     ...extra,
   ]);
 }
 
-const SIT: Face[] = [{}, {}, {}, { eyes: "happy" }, { eyes: "happy" }, { eyes: "happy", mouth: "open" }, {}, { eyes: "blink" }, {}, {}, { mouth: "chew" }, {}];
+// Ngồi: thở, vẫy chóp đuôi, chớp mắt, cười.
+const SIT: SitPose[] = [
+  {}, { br: 1 }, { br: 1, flick: 1 }, { flick: 2 }, { flick: 1 }, { br: 1 }, { br: 1, eyes: "blink" }, {},
+  { eyes: "happy" }, { br: 1, eyes: "happy" }, { br: 1, eyes: "happy", mouth: "open" }, {}, { flick: 1 }, { br: 1, flick: 2 }, { br: 1, mouth: "chew" }, {},
+];
 const sit = SIT.map((f) => sitFrame(f));
 
-const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "smile" }));
+const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "smile", flick: i % 2 }));
 
-/** Cuộn tròn ngủ: thân bè trên đất, đầu gối lên, đuôi quấn phía trước, cánh khép như chăn. */
-const sleep = [0, 1].map((b) =>
-  compose(W, H, [
-    spikes([[12, 27 - b * 0.5, 240], [18, 26 - b * 0.5, 265], [24, 26 - b * 0.5, 290]]),
-    whole(shade(put(layer(), ellipse(19, 32.4 - b * 0.4, 13.5, 6.4 + b * 0.5), "b"))),
-    wing([20, 28], 175, 11),
-    ...head(15, 15, { eyes: "sleep", mouth: "chew" }),
-    ...tail([[7, 33], [9, 37], [27, 37], [37, 36]]),
-  ]),
-);
+/** Ngủ cuộn tròn: lưng gù, cánh khép như chăn, đuôi quấn vòng ra trước làm gối cho cằm; ngực phập phồng. */
+const sleep = [0, 1, 2, 1].map((b) => {
+  const br = b * 0.5;
+  return compose(W, H, [
+    spikes([[7, 27 - br, 225], [12, 24 - br, 250], [18, 23 - br, 270]]),
+    whole(shade(put(layer(), ellipse(17, 31 - br, 12, 7.6 + br), "b"))),
+    wing([19, 26 - br], 172, 12),
+    ...tail([[7, 34], [8, 37], [20, 36.5], [32, 36]]),
+    ...head(14, 15 - Math.round(br * 0.6), { eyes: "sleep", mouth: "chew" }),
+  ]);
+});
 
-/** Nằm sấp duỗi dài: cằm chạm đất, chân sau duỗi ra sau, bụng phập phồng. */
+/** Nằm sấp duỗi dài: thân dài tròn, cằm gác lên hai tay duỗi ra trước, chân sau duỗi ra sau. */
 const lie = [0, 1, 2, 1].map((b) => {
   const g = layer();
-  put(g, ellipse(16, 33.5 - b * 0.25, 12.5, 4.4 + b * 0.4, 2.2), "b");
+  put(g, ellipse(15, 32.6 - b * 0.3, 12.5, 5.6 + b * 0.3, 2.2), "b");
   shade(g);
+  put(g, ellipse(17, 37, 9, 1.4), "a", true);
   return compose(W, H, [
-    ...tail([[6, 34], [3, 33], [3, 29]]),
-    spikes([[8, 29.5, 255], [13, 29, 270]]),
+    ...tail([[6, 34], [3, 32], [3, 27 - (b % 2)], [5, 23 - b]]),
+    arm([28, 35], [39, 36], true),
+    spikes([[6, 28.5 - b * 0.3, 240], [11, 27.5 - b * 0.3, 260], [16, 27.3 - b * 0.3, 275]]),
     whole(g),
-    leg([9, 36], [3, FLOOR]),
-    wing([14, 30], 190, 9),
-    ...head(16, 16, { eyes: "sleep", mouth: b === 2 ? "chew" : "smile" }),
-    arm([30, 35], [35, 37]),
+    leg([8, 35], [1, FLOOR]),
+    wing([13, 29 - b * 0.3], 195, 9),
+    ...head(15, 15, { eyes: "sleep", mouth: b === 2 ? "chew" : "smile" }),
+    arm([27, 36], [37, 37]),
   ]);
 });
 
@@ -445,8 +473,8 @@ const dragon: PetSpriteSet = {
     idle: { frames: idle, fps: 5, loop: true },
     walk: { frames: walk, fps: 10, loop: true },
     run: { frames: run, fps: 13, loop: true },
-    sit: { frames: sit, fps: 4, loop: true },
-    sleep: { frames: sleep, fps: 1.2, loop: true },
+    sit: { frames: sit, fps: 5, loop: true },
+    sleep: { frames: sleep, fps: 2, loop: true },
     fall: { frames: fall, fps: 8, loop: true },
     drag: { frames: drag, fps: 6, loop: true },
     lie: { frames: lie, fps: 2, loop: true },
