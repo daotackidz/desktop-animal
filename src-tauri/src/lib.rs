@@ -481,7 +481,7 @@ fn show_settings(app: &AppHandle) {
     // Building a webview from an event handler on the main thread deadlocks on Windows.
     let app = app.clone();
     thread::spawn(move || {
-        let built = WebviewWindowBuilder::new(
+        let mut builder = WebviewWindowBuilder::new(
             &app,
             SETTINGS_LABEL,
             WebviewUrl::App("settings.html".into()),
@@ -489,8 +489,19 @@ fn show_settings(app: &AppHandle) {
         .title("Desktop Animal — Cài đặt")
         .inner_size(760.0, 560.0)
         .min_inner_size(640.0, 460.0)
-        .center()
-        .build();
+        .center();
+        // WebView2 dùng chung một browser process: tham số trình duyệt phải trùng với overlay, khác là không mở được cửa sổ.
+        let overlay_args = app
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|w| w.label == OVERLAY_LABEL)
+            .and_then(|w| w.additional_browser_args.clone());
+        if let Some(args) = overlay_args {
+            builder = builder.additional_browser_args(&args);
+        }
+        let built = builder.build();
         if let Err(err) = built {
             eprintln!("failed to open settings window: {err}");
         }

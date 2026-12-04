@@ -158,7 +158,7 @@ export class PetManager {
       return created;
     });
     this.hiddenIds = new Set(config.pets.filter((cfg) => cfg.hidden).map((cfg) => cfg.id));
-    spriteCache.prune(visible.map((p) => p.colors));
+    spriteCache.prune(visible);
     this.level = config.liveliness;
     for (const pet of this.pets) {
       pet.liveliness = config.liveliness;
@@ -626,13 +626,23 @@ export class PetManager {
    */
   render(): void {
     // con đang cưỡi vẽ sau con cõng
-    const order = [...this.pets.filter((p) => p.state !== "ride"), ...this.pets.filter((p) => p.state === "ride")];
-    const now = order.map((p) => ({ key: p.renderKey, rect: p.drawRect }));
+    const order = this.pets.some((p) => p.state === "ride")
+      ? [...this.pets.filter((p) => p.state !== "ride"), ...this.pets.filter((p) => p.state === "ride")]
+      : this.pets;
+    const keys = order.map((p) => p.renderKey);
     const fx = this.effects.clusters();
     // vật thể sàn: vùng riêng, vẽ dưới pet; không có thì không tạo mảng mới
     const ground = this.ground.items;
     const scene = this.events.areas;
     const areas: Area[] = ground.length === 0 && scene.length === 0 ? fx : [...ground, ...scene, ...fx];
+    // không gì đổi (trường hợp thường gặp nhất): thoát trước khi tạo các Set/Map bên dưới
+    if (
+      this.drawn.size === order.length &&
+      order.every((pet, i) => this.drawn.get(pet)?.key === keys[i]) &&
+      areas.every((c) => this.drawnFx.has(c.key)) &&
+      [...this.drawnFx.keys()].every((key) => areas.some((c) => c.key === key))
+    ) return;
+    const now = order.map((p, i) => ({ key: keys[i], rect: p.drawRect }));
 
     const dirty: Rect[] = [];
     const redraw = new Set<Pet>();

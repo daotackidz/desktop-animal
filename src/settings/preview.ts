@@ -40,17 +40,17 @@ export function mountPreview(canvas: HTMLCanvasElement, options: PreviewOptions,
 function onFrame(now: number): void {
   const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
-  const activeColors: PetColors[] = [];
+  const active: PreviewSpec[] = [];
   for (const m of mounts) {
     if (!m.canvas.isConnected) {
       mounts.delete(m);
       continue;
     }
     const spec = m.spec();
-    activeColors.push(spec.colors);
+    active.push(spec);
     draw(m.canvas, spec, advance(m, spec, dt));
   }
-  spriteCache.prune(activeColors);
+  spriteCache.prune(active);
   if (mounts.size > 0) {
     rafId = requestAnimationFrame(onFrame);
   } else {
@@ -97,5 +97,6 @@ function draw(canvas: HTMLCanvasElement, spec: PreviewSpec, animator: Animator):
   if (!ctx) return;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(spriteCache.get(animator.frame, spec.colors), 0, 0, w, h);
+  const img = spriteCache.get(set, animator.frame, spec.colors);
+  ctx.drawImage(img.image, img.x, img.y, set.width, set.height, 0, 0, w, h);
 }

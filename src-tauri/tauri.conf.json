@@ -28,7 +28,8 @@
         "focus": false,
         "focusable": false,
         "maximizable": false,
-        "minimizable": false
+        "minimizable": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SpareRendererForSitePerProcess"
       }
     ],
     "security": {

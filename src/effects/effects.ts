@@ -342,7 +342,7 @@ export class Effects {
         } else p.vy += TREAT_GRAVITY * dt;
       }
     }
-    this.particles = this.particles.filter((p) => p.age < p.life);
+    if (this.particles.some((p) => p.age >= p.life)) this.particles = this.particles.filter((p) => p.age < p.life);
   }
 
   /** Vẽ các hạt `items` (mặc định tất cả). */
@@ -559,11 +559,16 @@ function drawPixels(ctx: CanvasRenderingContext2D, grid: string[], cx: number, c
   const s = Math.max(1, Math.round(size));
   const x0 = Math.round(cx - (grid[0].length * s) / 2);
   const y0 = Math.round(cy - grid.length * s);
-  grid.forEach((row, y) =>
-    [...row].forEach((ch, x) => {
-      if (ch === ".") return;
-      ctx.fillStyle = color ?? COLORS[ch] ?? "#fff";
+  // lưới chỉ có ký tự ASCII nên đánh chỉ số thẳng vào chuỗi; chỉ gán fillStyle khi màu đổi
+  let fill = "";
+  for (let y = 0; y < grid.length; y++) {
+    const row = grid[y];
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x];
+      if (ch === ".") continue;
+      const c = color ?? COLORS[ch] ?? "#fff";
+      if (c !== fill) ctx.fillStyle = fill = c;
       ctx.fillRect(x0 + x * s, y0 + y * s, s, s);
-    }),
-  );
+    }
+  }
 }

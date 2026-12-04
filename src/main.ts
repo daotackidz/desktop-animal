@@ -50,6 +50,8 @@ attachPetPointer(stage.canvas, pets, clickThrough);
 if (DEBUG) Object.assign(window, { pets });
 window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.
+// Mất context GPU thì canvas bị xoá; pet đứng yên sẽ không tự vẽ lại.
+stage.canvas.addEventListener("contextrestored", () => pets.invalidate());
 window.addEventListener("resize", () => {
   pets.invalidate();
   refreshPrimaryCenter().catch((err) => console.error(err));

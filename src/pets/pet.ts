@@ -1243,15 +1243,16 @@ export class Pet {
 
   draw(stage: Stage): void {
     const { ctx } = stage;
-    const img = spriteCache.get(this.animator.frame, this.config.colors);
+    const { width: sw, height: sh } = this.sprites;
+    const img = spriteCache.get(this.sprites, this.animator.frame, this.config.colors);
     const r = this.drawRect;
     if (this.facing === 1) {
-      ctx.drawImage(img, r.x, r.y, r.width, r.height);
+      ctx.drawImage(img.image, img.x, img.y, sw, sh, r.x, r.y, r.width, r.height);
     } else {
       ctx.save();
       ctx.translate(r.x + r.width, r.y);
       ctx.scale(-1, 1);
-      ctx.drawImage(img, 0, 0, r.width, r.height);
+      ctx.drawImage(img.image, img.x, img.y, sw, sh, 0, 0, r.width, r.height);
       ctx.restore();
     }
   }

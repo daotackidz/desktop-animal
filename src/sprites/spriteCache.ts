@@ -1,56 +1,121 @@
-import { buildPalette } from "./palette";
-import type { Frame, PetColors, Role } from "./types";
+import { buildPalette, hexToRgb } from "./palette";
+import type { Frame, PetColors, PetKind, PetSpriteSet, Role } from "./types";
+
+/** Vị trí một khung trong atlas; `image` đổi khi atlas nới thêm hàng. */
+export interface Sprite {
+  image: HTMLCanvasElement;
+  x: number;
+  y: number;
+}
+
+/** Số khung mỗi hàng atlas; 1 px trong suốt ngăn giữa các khung. */
+const COLS = 16;
+const PAD = 1;
+
+interface Atlas {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  cellW: number;
+  cellH: number;
+  colors: Map<string, [number, number, number]>;
+  slots: Map<number, Sprite>;
+}
 
 /**
- * Rasterizes role-grid frames into offscreen canvases (1 canvas px per sprite px),
- * cached per frame + palette. Drawing then is a single scaled drawImage with smoothing off.
+ * Rasterizes role-grid frames (1 canvas px per sprite px) into one atlas canvas per sprite set + palette,
+ * filled lazily as frames are first drawn. Drawing then is a single scaled drawImage of a source rect with
+ * smoothing off. Một canvas lớn thay cho hàng trăm canvas nhỏ: ít đối tượng canvas và ít texture GPU hơn.
  */
 export class SpriteCache {
-  private readonly cache = new Map<string, Map<Frame, HTMLCanvasElement>>();
+  private readonly atlases = new Map<string, Atlas>();
 
-  get(frame: Frame, colors: PetColors): HTMLCanvasElement {
-    const key = `${colors.body}|${colors.accent}`;
-    let byFrame = this.cache.get(key);
-    if (!byFrame) {
-      byFrame = new Map();
-      this.cache.set(key, byFrame);
+  get(sprites: PetSpriteSet, frame: Frame, colors: PetColors): Sprite {
+    const key = atlasKey(sprites.kind, colors);
+    let atlas = this.atlases.get(key);
+    if (!atlas) {
+      atlas = createAtlas(sprites.width, sprites.height, colors);
+      this.atlases.set(key, atlas);
     }
-    let canvas = byFrame.get(frame);
-    if (!canvas) {
-      canvas = rasterize(frame, buildPalette(colors));
-      byFrame.set(frame, canvas);
+    const id = frameId(frame);
+    let sprite = atlas.slots.get(id);
+    if (!sprite) {
+      sprite = place(atlas, frame, atlas.slots.size);
+      atlas.slots.set(id, sprite);
     }
-    return canvas;
+    return sprite;
   }
 
-  /** Drop cached canvases for colors no longer in use (call after recoloring). */
-  prune(activeColors: PetColors[]): void {
-    const keep = new Set(activeColors.map((c) => `${c.body}|${c.accent}`));
-    for (const key of this.cache.keys()) if (!keep.has(key)) this.cache.delete(key);
+  /** Drop atlases for sprite sets / colors no longer in use (call after recoloring). */
+  prune(active: readonly { kind: PetKind; colors: PetColors }[]): void {
+    const keep = new Set(active.map((a) => atlasKey(a.kind, a.colors)));
+    for (const key of this.atlases.keys()) if (!keep.has(key)) this.atlases.delete(key);
   }
 }
 
-function rasterize(frame: Frame, palette: Record<Role, string>): HTMLCanvasElement {
+const atlasKey = (kind: PetKind, colors: PetColors) => `${kind}|${colors.body}|${colors.accent}`;
+
+function createAtlas(width: number, height: number, colors: PetColors): Atlas {
+  const canvas = document.createElement("canvas");
+  canvas.width = COLS * (width + PAD);
+  canvas.height = height + PAD;
+  const palette = buildPalette(colors);
+  return {
+    canvas,
+    ctx: context(canvas),
+    cellW: width + PAD,
+    cellH: height + PAD,
+    colors: new Map(Object.entries(palette).map(([role, hex]) => [role, hexToRgb(hex)])),
+    slots: new Map(),
+  };
+}
+
+// willReadFrequently giữ atlas trên CPU: mất context GPU cũng không mất hình đã vẽ.
+const context = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willReadFrequently: true })!;
+
+function place(atlas: Atlas, frame: Frame, slot: number): Sprite {
+  const x = (slot % COLS) * atlas.cellW;
+  const y = Math.floor(slot / COLS) * atlas.cellH;
+  if (y + atlas.cellH > atlas.canvas.height) grow(atlas, y + atlas.cellH);
+  atlas.ctx.putImageData(rasterize(frame, atlas.colors), x, y);
+  return { image: atlas.canvas, x, y };
+}
+
+/** Nới atlas (gấp đôi số hàng), chép hình cũ sang canvas mới và trỏ các khung sang đó. */
+function grow(atlas: Atlas, minHeight: number): void {
+  const canvas = document.createElement("canvas");
+  canvas.width = atlas.canvas.width;
+  canvas.height = Math.max(minHeight, atlas.canvas.height * 2);
+  const ctx = context(canvas);
+  ctx.drawImage(atlas.canvas, 0, 0);
+  atlas.canvas = canvas;
+  atlas.ctx = ctx;
+  for (const sprite of atlas.slots.values()) sprite.image = canvas;
+}
+
+function rasterize(frame: Frame, colors: Map<string, [number, number, number]>): ImageData {
   const h = frame.length;
   const w = frame[0]?.length ?? 0;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
+  const img = new ImageData(Math.max(1, w), Math.max(1, h));
+  const data = img.data;
   for (let y = 0; y < h; y++) {
     const row = frame[y];
     for (let x = 0; x < w; x++) {
       const ch = row[x] as Role | ".";
       if (ch === ".") continue;
-      ctx.fillStyle = palette[ch] ?? "#ff00ff";
-      ctx.fillRect(x, y, 1, 1);
+      const [r, g, b] = colors.get(ch) ?? MISSING;
+      const i = (y * w + x) * 4;
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = 255;
     }
   }
-  return canvas;
+  return img;
 }
 
-export const spriteCache = new SpriteCache();
+const MISSING: [number, number, number] = [255, 0, 255];
 
+export const spriteCache = new SpriteCache();
 export interface FrameBounds {
   x: number;
   y: number;
