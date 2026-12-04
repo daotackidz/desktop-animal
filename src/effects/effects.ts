@@ -38,11 +38,11 @@ export class Effects {
     }
   }
 
-  zzz(x: number, y: number, scale: number): void {
-    this.particles.push({ kind: "zzz", x, y, vx: 12, vy: -18, age: 0, life: 2.2, size: Math.max(1, scale - 1) });
+  zzz(x: number, y: number, size: number): void {
+    this.particles.push({ kind: "zzz", x, y, vx: 12, vy: -18, age: 0, life: 2.2, size });
   }
 
-  heart(x: number, y: number, scale: number): void {
+  heart(x: number, y: number, size: number): void {
     this.particles.push({
       kind: "heart",
       x: x + (Math.random() - 0.5) * 16,
@@ -51,15 +51,15 @@ export class Effects {
       vy: -40 - Math.random() * 20,
       age: 0,
       life: 1.2,
-      size: Math.max(1, scale - 1),
+      size,
     });
   }
 
   /** `count` stars orbiting (x, y) for `life` seconds; `elapsed` keeps the spin continuous across repeated calls. */
-  stars(x: number, y: number, radius: number, scale: number, life: number, elapsed: number, count = 3): void {
+  stars(x: number, y: number, radius: number, size: number, life: number, elapsed: number, count = 3): void {
     for (let i = 0; i < count; i++) {
       const a = elapsed * STAR_SPIN + (i * Math.PI * 2) / count;
-      this.particles.push({ kind: "star", x, y, vx: 0, vy: 0, age: 0, life, size: Math.max(1, scale - 1), phase: a, radius });
+      this.particles.push({ kind: "star", x, y, vx: 0, vy: 0, age: 0, life, size, phase: a, radius });
     }
   }
 
@@ -103,7 +103,7 @@ export class Effects {
         const s = Math.max(1, Math.round(p.size * (1 - t * 0.5)));
         ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
       } else if (p.kind === "zzz") {
-        const size = p.size * (0.6 + t * 0.6);
+        const size = p.size * (1 + t * 0.5);
         const s = Math.max(1, Math.round(size));
         // dark drop shadow keeps the white Z readable on light and dark wallpapers
         drawPixels(ctx, Z, p.x + s, p.y + s, size, "#3a2340");

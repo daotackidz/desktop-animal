@@ -16,9 +16,10 @@
  *   w  white (eye shine, teeth, claws)
  *   p  pink (nose, inner ear, tongue, cheeks)
  *   y  yellow/orange (beak, bird feet, flames)
+ *   g  green (leaves)
  */
-export type Role = "o" | "b" | "s" | "l" | "a" | "e" | "w" | "p" | "y";
-export const ROLES: readonly Role[] = ["o", "b", "s", "l", "a", "e", "w", "p", "y"];
+export type Role = "o" | "b" | "s" | "l" | "a" | "e" | "w" | "p" | "y" | "g";
+export const ROLES: readonly Role[] = ["o", "b", "s", "l", "a", "e", "w", "p", "y", "g"];
 
 export type Frame = readonly string[];
 

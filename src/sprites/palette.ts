@@ -23,6 +23,7 @@ const FIXED: Omit<Record<Role, string>, "b" | "s" | "l" | "a" | "o"> = {
   w: "#ffffff",
   p: "#f4a3b4",
   y: "#f6b93b",
+  g: "#5fb84a",
 };
 
 /** Resolve every role to a concrete hex color for the given user colors. */

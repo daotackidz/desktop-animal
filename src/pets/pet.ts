@@ -148,6 +148,11 @@ export class Pet {
     return this.sprites.height * this.scale;
   }
 
+  /** Cỡ ô pixel của tim/sao/Zzz, theo chiều cao pet trên màn hình. */
+  private get fxSize(): number {
+    return Math.max(1, Math.round(this.height / 30));
+  }
+
   /** Apply edited settings without resetting position or behavior. */
   applyConfig(config: PetConfig): void {
     const oldHeight = this.height;
@@ -266,7 +271,7 @@ export class Pet {
 
   private emitHeart(effects: Effects): void {
     const b = this.visibleBounds;
-    effects.heart(b.x + b.width / 2, b.y, this.scale);
+    effects.heart(b.x + b.width / 2, b.y, this.fxSize);
   }
 
   // ---- simulation --------------------------------------------------------
@@ -326,12 +331,12 @@ export class Pet {
     } else if ((this.state === "sleep" || this.state === "lie") && (this.effectTimer -= dt) <= 0) {
       this.effectTimer = 1.6;
       const b = this.visibleBounds;
-      effects.zzz(this.facing === 1 ? b.x + b.width * 0.8 : b.x + b.width * 0.2, b.y, this.scale);
+      effects.zzz(this.facing === 1 ? b.x + b.width * 0.8 : b.x + b.width * 0.2, b.y, this.fxSize);
     } else if (this.state === "dizzy" && (this.effectTimer -= dt) <= 0) {
       this.effectTimer = STAR_PERIOD;
       const b = this.visibleBounds;
       // sống lâu hơn chu kỳ một chút để các đợt sao nối nhau liền mạch
-      effects.stars(b.x + b.width / 2, b.y + 2 * this.scale, b.width * 0.35, this.scale, STAR_PERIOD + 0.1, this.stateTime);
+      effects.stars(b.x + b.width / 2, b.y + 2 * this.scale, b.width * 0.35, this.fxSize, STAR_PERIOD + 0.1, this.stateTime);
     }
 
     if (this.stateTime >= this.stateDuration) this.enter(this.nextState());
@@ -345,6 +350,10 @@ export class Pet {
     if (this.x < 0 || this.x > maxX) {
       this.x = clamp(this.x, 0, maxX);
       this.vx = -this.vx * 0.5;
+    }
+    if (this.y < 0 && this.vy < 0) {
+      this.y = 0;
+      this.vy = -this.vy * 0.5;
     }
     // chỉ xét mặt đỡ nằm dưới chân ở frame trước, để rơi nhanh không xuyên qua mép cửa sổ
     const floor = floorBelow(this.centerX, prevFeet, stage.height);

@@ -1,479 +1,429 @@
 import type { Frame, PetSpriteSet } from "../types";
+import { compose, ellipse, grid, part, polygon, put, rotate, shade, stamp, stroke, type Grid, type Part, type Point } from "../compose.ts";
 
-const idle1: Frame = [
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    ".........ollllbbo.......",
-    "........obllllbbwo......",
-    "........obbbbbbebbo.....",
-    "...oooo.obbbbbbbbbbo....",
-    "..oaaaaoobbbbbbbbbao....",
-    "..oaaaao.obbbbbbooo.....",
-    "..oaaaao.ooooooo........",
-    "oo.oooo.obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    ".....oobbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaaoooo.....",
-    ".....osobaaaaaaobbo.....",
-    "......ooooooooooooo.....",
-    "........................",
-  ];
+const W = 48;
+const H = 40;
+/** Hàng tô thấp nhất của bàn chân (viền nằm ở hàng cuối = mặt đất). */
+const FLOOR = H - 2;
 
-const idle2: Frame = [
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    "....oo...ollllbbo.......",
-    "...oaao.obllllbbbo......",
-    "..oaaaaoobbbbboobbo.....",
-    "..oaaaaoobbbbbbbbbbo.y..",
-    "...oaao.obbbbbbbbbaoyy..",
-    "....oo...obbbbbbooo.....",
-    ".........ooooooo........",
-    "oo......obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    ".....oobbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaaoooo.....",
-    ".....osobaaaaaaobbo.....",
-    "......ooooooooooooo.....",
-    "........................",
-  ];
+type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "lid" | "dizzy";
+type Mouth = "smile" | "chew" | "open" | "puff" | "fire" | "yawn";
 
-const walk1: Frame = [
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    ".........ollllbbo.......",
-    "........obllllbbwo......",
-    "........obbbbbbebbo.....",
-    "...oooo.obbbbbbbbbbo....",
-    "..oaaaaoobbbbbbbbbao....",
-    "..oaaaao.obbbbbbooo.....",
-    "..oaaaao.ooooooo........",
-    "oo.oooo.obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    ".....oobbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaaoooo.....",
-    ".....osobaaaaaaobbo.....",
-    "......ooooooooooooo.....",
-    "........................",
-  ];
+const EYE: Record<Eyes, string[]> = {
+  open: [".eee.", "ewwee", "ewwee", "eeeee", "eeewe", ".eee."],
+  blink: [".....", ".....", ".....", ".....", "ooooo", "....."],
+  happy: [".....", ".ooo.", "o...o", ".....", ".....", "....."],
+  sleep: [".....", ".....", ".....", "o...o", ".ooo.", "....."],
+  wide: [".ooo.", "owwwo", "owewo", "owwwo", ".ooo.", "....."],
+  lid: [".....", "ooooo", "eeeee", "ewwee", "eeeee", ".eee."],
+  dizzy: ["o...o", ".o.o.", "..o..", ".o.o.", "o...o", "....."],
+};
+// Miệng trên mõm; 'w' là răng nanh nhỏ, 'y' là đốm lửa trong miệng.
+const MOUTH: Record<Mouth, [number, number, string[]]> = {
+  smile: [22, 16, ["o....o", ".oooo."]],
+  chew: [23, 16, ["o..o", ".oo."]],
+  open: [22, 15, [".oooo.", "owpppo", ".oooo."]],
+  puff: [24, 15, ["oo", "oo"]],
+  fire: [23, 14, [".ooooo", "owyyyy", "oyyyyy", ".ooooo"]],
+  yawn: [21, 14, [".oooo.", "owppwo", "opyypo", "oppppo", ".oooo."]],
+};
 
-const walk2: Frame = [
-    "........................",
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    "....oo...ollllbbo.......",
-    "...oaao.obllllbbwo......",
-    "..oaaaaoobbbbbbebbo.....",
-    "..oaaaaoobbbbbbbbbbo....",
-    "...oaao.obbbbbbbbbao....",
-    "....oo...obbbbbbooo.....",
-    ".........ooooooo........",
-    "oo......obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    "....ooobbaaaaaabbo......",
-    "...ossobbaaaaaabboooo...",
-    "..osssobbaaaaaabbobbo...",
-    "...ooooobaaaaaabooooo...",
-    "........oooooooo........",
-  ];
+interface Face {
+  eyes?: Eyes;
+  mouth?: Mouth;
+}
 
-const walk3: Frame = [
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    ".........ollllbbo.......",
-    "........obllllbbwo......",
-    "........obbbbbbebbo.....",
-    "...oooo.obbbbbbbbbbo....",
-    "..oaaaaoobbbbbbbbbao....",
-    "..oaaaao.obbbbbbooo.....",
-    "..oaaaao.ooooooo........",
-    "oo.oooo.obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    ".....oobbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    ".......obaaaaoooo.......",
-    ".......ooooooobbo.......",
-    "........oooo.oooo.......",
-    "........................",
-  ];
+const layer = () => grid(W, H);
+const whole = (g: Grid): Part => part(g, 0, 0);
+const darken = (g: Grid): Grid => {
+  for (const row of g) row.forEach((c, x) => c !== "." && c !== "a" && (row[x] = c === "l" ? "b" : "s"));
+  return g;
+};
 
-const walk4: Frame = [
-    "........................",
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    "....oo...ollllbbo.......",
-    "...oaao.obllllbbwo......",
-    "..oaaaaoobbbbbbebbo.....",
-    "..oaaaaoobbbbbbbbbbo....",
-    "...oaao.obbbbbbbbbao....",
-    "....oo...obbbbbbooo.....",
-    ".........ooooooo........",
-    "oo......obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oobooo.obbbbbbbbo.......",
-    "..ooobobbaaaaaabbo......",
-    ".....oobbaaaaaabbooo....",
-    "....oooobaaaaaabbosso...",
-    "....obbobaaaaaabbossso..",
-    "....oooobaaaaaabooooo...",
-    "........oooooooo........",
-  ];
+/** Đổi toạ độ (u dọc trục, v vuông góc) sang lưới, trục xoay `deg` độ quanh `o` (y hướng xuống). */
+function along(o: Point, deg: number, uv: readonly Point[]): Point[] {
+  const c = Math.cos((deg * Math.PI) / 180);
+  const s = Math.sin((deg * Math.PI) / 180);
+  return uv.map(([u, v]) => [o[0] + u * c - v * s, o[1] + u * s + v * c]);
+}
 
-const run1: Frame = [
-    "........................",
-    "........................",
-    "................oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "...........oooooo.......",
-    ".....oo...ollllbbo......",
-    "....oaao.obllllbbwo.....",
-    "...oaaaaoobbbbbbebbo....",
-    "...oaaaaoobbbbbbbbbbo...",
-    "....oaao.obbbbbbbbbao...",
-    ".....oo...obbbbbbooo....",
-    "..........ooooooo.......",
-    ".oo......obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    ".oobooo.obbbbbbbbo......",
-    "...ooobobbaaaaaabbo.....",
-    ".....ooobbaaaaaabbo.....",
-    "....ossobbaaaaaabboooo..",
-    "...osssobbaaaaaabbobbo..",
-    "....ooooobaaaaaabooooo..",
-    ".........oooooooo.......",
-  ];
+/** Đầu chibi 32x23: sọ tròn, mõm nhô phải, sừng nhỏ, vây tai. */
+function headGrid({ eyes = "open", mouth = "smile" }: Face): Grid {
+  const g = grid(32, 23);
+  put(g, ellipse(13, 12.5, 11.6, 8.8, 2.3), "b");
+  put(g, ellipse(24, 14, 6.6, 4.8, 2.2), "b");
+  put(g, polygon([[0.5, 11], [-0.5, 6], [4, 9]]), "b");
+  shade(g);
+  put(g, [[28, 11]], "o", true);
+  put(g, [[5, 16], [6, 16], [7, 16], [18, 16], [19, 16]], "p", true);
+  put(g, [[11, 5], [13, 5], [12, 6]], "s", true);
+  const [mx, my, m] = MOUTH[mouth];
+  stamp(g, m, mx, my);
+  stamp(g, EYE[eyes], 6, 9);
+  stamp(g, EYE[eyes], 14, 9);
+  return g;
+}
 
-const run2: Frame = [
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "...........oooooo.......",
-    "..........ollllbbo......",
-    ".........obllllbbwo.....",
-    ".........obbbbbbebbo....",
-    "....oooo.obbbbbbbbbbo...",
-    "...oaaaaoobbbbbbbbbao...",
-    "...oaaaao.obbbbbbooo....",
-    "...oaaaao.ooooooo.......",
-    ".oo.oooo.obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    ".oobooo.obbbbbbbbo......",
-    "...ooobobbaaaaaabbo.....",
-    "......oobbaaaaaabbo.....",
-    ".......obbaaaaaabbo.....",
-    ".......obbaaaaaabbo.....",
-    "...oo...obaaaaaabo......",
-    "..osso...oooooooo...oooo",
-    ".osssso.............obbo",
-    "..oooo..............oooo",
-    "........................",
-  ];
+/** Hai sừng nhỏ cong ra sau (part riêng để có viền). */
+function horns(x: number, y: number): Part {
+  const g = grid(32, 23);
+  put(g, polygon([[5, 6], [1.5, 0.5], [9, 4.5]]), "a");
+  put(g, polygon([[13, 4.5], [12, -0.5], [17, 4.5]]), "a");
+  return part(g, x, y);
+}
 
-const run3: Frame = [
-    "........................",
-    "........................",
-    "................oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "...........oooooo.......",
-    ".....oo...ollllbbo......",
-    "....oaao.obllllbbwo.....",
-    "...oaaaaoobbbbbbebbo....",
-    "...oaaaaoobbbbbbbbbbo...",
-    "....oaao.obbbbbbbbbao...",
-    ".....oo...obbbbbbooo....",
-    "..........ooooooo.......",
-    ".oo......obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    ".oobooo.obbbbbbbbo......",
-    "...ooobobbaaaaaabbo.....",
-    "......oobbaaaaaabbooo...",
-    ".....oooobaaaaaabbosso..",
-    ".....obbobaaaaaabbossso.",
-    ".....oooobaaaaaabooooo..",
-    ".........oooooooo.......",
-  ];
+function head(x0: number, y0: number, face: Face = {}): Part[] {
+  const x = Math.round(x0);
+  const y = Math.round(y0);
+  return [horns(x, y), part(headGrid(face), x, y)];
+}
 
-const run4: Frame = [
-    "................oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "..........oo....oo......",
-    "...........oooooo.......",
-    "..........ollllbbo......",
-    ".........obllllbbwo.....",
-    ".........obbbbbbebbo....",
-    "....oooo.obbbbbbbbbbo...",
-    "...oaaaaoobbbbbbbbbao...",
-    "...oaaaao.obbbbbbooo....",
-    "...oaaaao.ooooooo.......",
-    ".oo.oooo.obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    "oaao.....obbbbbbo.......",
-    ".oobooo.obbbbbbbbo......",
-    "...ooobobbaaaaaabbo.....",
-    "......oobbaaaaaabbo.....",
-    ".......obbaaaaaabbo.....",
-    ".......obbaaaaaabbo.....",
-    "........obaaaaoooo......",
-    "........ooooooobbo......",
-    ".........oooo.oooo......",
-    "........................",
-  ];
+/** Gai lưng/đuôi: tam giác 'a' dọc theo các điểm với hướng pháp tuyến (độ). */
+function spikes(at: readonly [number, number, number][]): Part {
+  const g = layer();
+  for (const [x, y, d] of at) put(g, polygon(along([x, y], d, [[0, -2], [3.2, 0], [0, 2]])), "a");
+  return whole(g);
+}
 
-const sit1: Frame = [
-    "........oo....oo........",
-    "........oo....oo........",
-    "........oo....oo........",
-    ".........oooooo.........",
-    "........ollllbbo........",
-    ".......obllllbbwo.......",
-    ".......obbbbbbebbo......",
-    ".......obbbbbbbbbbo.....",
-    "..oo...obbbbbbbbbao.....",
-    ".oaao...obbbbbbooo......",
-    "oaaaao..oooooooo........",
-    "oaaaao..obbbbbbo........",
-    ".oaao...obbbbbbo........",
-    "..oo....obbbbbbo........",
-    ".oo.....obbbbbbo........",
-    "oaao...obbbbbbbbo.......",
-    "oaao...obaaaaaabo.......",
-    ".ooo...obaaaaaabo.......",
-    "..oo.ooobaaaaaoooo......",
-    "..obosssoaaaaobbbbo.....",
-    "...oossssooooobbbbo.....",
-    ".....oooo.....oooo......",
-    "........................",
-    "........................",
-  ];
+/** Thân trứng đứng, bụng accent có vạch ngấn. */
+function body(cx: number, cy: number, rx = 8.5, ry = 8): Part {
+  const g = layer();
+  put(g, ellipse(cx, cy, rx, ry, 2.2), "b");
+  shade(g);
+  put(g, ellipse(cx + rx * 0.45, cy + ry * 0.1, rx * 0.6, ry * 0.85), "a", true);
+  for (const k of [-0.25, 0.15, 0.55]) {
+    const y = Math.round(cy + ry * k);
+    put(g, [[Math.round(cx + rx * 0.1), y], [Math.round(cx + rx * 0.35), y], [Math.round(cx + rx * 0.6), y]], "l", true);
+  }
+  return whole(g);
+}
 
-const sit2: Frame = [
-    "........oo....oo........",
-    "........oo....oo........",
-    "........oo....oo........",
-    ".........oooooo.........",
-    "........ollllbbo........",
-    ".......obllllbbbo.......",
-    ".......obbbbboobbo......",
-    ".......obbbbbbbbbbo.....",
-    "..oo...obbbbbbbbbao.....",
-    ".oaao...obbbbbbooo......",
-    "oaaaao..oooooooo........",
-    "oaaaao..obbbbbbo........",
-    ".oaao...obbbbbbo........",
-    "..oo....obbbbbbo........",
-    ".oo.....obbbbbbo........",
-    "oaao...obbbbbbbbo.......",
-    "oaao...obaaaaaabo.......",
-    ".ooo...obaaaaaabo.......",
-    "..oo.ooobaaaaaoooo......",
-    "..obosssoaaaaobbbbo.....",
-    "...oossssooooobbbbo.....",
-    ".....oooo.....oooo......",
-    "........................",
-    "........................",
-  ];
+/** Đuôi thuôn từ mông, gai lưng 'a' và chóp hình mũi giáo. */
+function tail(pts: Point[]): Part[] {
+  const g = layer();
+  put(g, stroke(pts.slice(0, 2), 5), "b");
+  put(g, stroke(pts.slice(1, 3), 4), "b");
+  put(g, stroke(pts.slice(2), 3), "b");
+  shade(g);
+  const [tx, ty] = pts[pts.length - 1];
+  const [px, py] = pts[pts.length - 2];
+  const deg = (Math.atan2(ty - py, tx - px) * 180) / Math.PI;
+  const tip = layer();
+  put(tip, polygon(along([tx, ty], deg, [[-1, -2.6], [3.5, 0], [-1, 2.6], [0, 0]])), "a");
+  const mid = pts.slice(1, -1).map(([x, y], i) => [x, y - 3 + i * 0, -90] as [number, number, number]);
+  return [spikes(mid), whole(g), whole(tip)];
+}
 
-const sleep1: Frame = [
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    ".............oooooo.oo..",
-    ".............oaaobbooo..",
-    ".......oooooooaaobbboo..",
-    ".....oobbbbbboooollbbo..",
-    "....obbbbbbbbbbbbbbboo..",
-    "ooooaaaaaaaaabbbbbbbbo..",
-    "ooboaaaaaaaaabbbobboo...",
-    "obbooaaaaaaaabbo.oo.....",
-    ".oo..oobbbbbboo.........",
-    ".......oooooo...........",
-    "........................",
-  ];
+/** Chân mập 5px, bàn chân tròn có vuốt 'w'. */
+function leg(hip: Point, foot: Point, far = false): Part {
+  const g = layer();
+  put(g, ellipse(hip[0], hip[1], 3.4, 3.4), "b");
+  put(g, stroke([hip, [foot[0], foot[1] - 1]], 4), "b");
+  put(g, ellipse(foot[0] + 1, foot[1] + 0.2, 3.3, 1.7), "b");
+  shade(g);
+  put(g, [[foot[0] + 3, foot[1]], [foot[0] + 4, foot[1]]], "w", true);
+  if (far) darken(g);
+  return whole(g);
+}
 
-const sleep2: Frame = [
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    ".............oooooo.oo..",
-    ".......oooooooaaobbooo..",
-    ".....oobbbbbboaaobbboo..",
-    "....obbbbbbbboooollbbo..",
-    "...obbbbbbbbbbbbbbbboo..",
-    "ooooaaaaaaaaabbbbbbbbo..",
-    "ooboaaaaaaaaabbbbbboo...",
-    "obboaaaaaaaaabbbooo.....",
-    ".oo.obbbbbbbbbbo........",
-    ".....oobbbbbboo.........",
-    ".......oooooo...........",
-    "........................",
-  ];
+/** Tay ngắn 3px. */
+function arm(sh: Point, hand: Point, far = false): Part {
+  const g = layer();
+  put(g, stroke([sh, hand], 2), "b");
+  put(g, ellipse(hand[0] + 0.5, hand[1] + 0.5, 1.6, 1.6), "b");
+  shade(g);
+  if (far) darken(g);
+  return whole(g);
+}
 
-const fall1: Frame = [
-    "........................",
-    "...............oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "oooo.....oo....oooooo...",
-    "oaaao.....oooooooaaaao..",
-    "ooooao...ollllbboaaaooo.",
-    "oobboo..obllllbbboooboo.",
-    "oaobboo.obbbbbbwwboboo..",
-    "ooooobboobbbbbbwebboo...",
-    "oooo.obbobbbbbbbbbao....",
-    ".obbo.oooobbbbbbooo.....",
-    "..oobo...ooooooo........",
-    "....oo..obbbbbbo........",
-    "........obbbbbbo........",
-    "........obbbbbbo........",
-    ".......obbbbbbbbo.......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    "......obbaaaaaabbo......",
-    ".......obaaaaaabo.......",
-    "........oooooooo........",
-    "........................",
-  ];
+/** Cánh dơi nhỏ: xương 'b', màng 'l' viền răng cưa; `len` là sải. */
+function wing(o: Point, deg: number, len = 10, far = false): Part {
+  const g = layer();
+  const L = len;
+  const P = (uv: Point[]) => along(o, deg, uv.map(([u, v]) => [u, -v] as Point));
+  put(g, polygon(P([[0, -1], [L * 0.5, -L * 0.22], [L + 0.5, 0], [L * 0.82, L * 0.3], [L * 0.62, L * 0.24], [L * 0.45, L * 0.45], [L * 0.3, L * 0.3], [L * 0.1, L * 0.42], [-0.5, 1.5]])), "l");
+  put(g, stroke(P([[0, -0.5], [L * 0.5, -L * 0.2]]), 2), "b");
+  put(g, stroke(P([[L * 0.5, -L * 0.2], [L, 0]]), 1), "b");
+  put(g, stroke(P([[L * 0.5, -L * 0.2], [L * 0.62, L * 0.22]]), 1), "s", true);
+  put(g, stroke(P([[L * 0.45, -L * 0.15], [L * 0.3, L * 0.28]]), 1), "s", true);
+  if (far) darken(g);
+  return whole(g);
+}
 
-const drag1: Frame = [
-    ".........oo..oooo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    ".........ollllbbo.......",
-    "........obllllbbwo......",
-    "........obbbbbbebbo.....",
-    "........obbbbbbbbbbo....",
-    "........obbbbbbbbbao....",
-    "...oo....ooooobbooo.....",
-    "..oaao..oobbbboo........",
-    ".oaaaao.obbbbbbo........",
-    ".oaaaao.obbbbbbo........",
-    "oooaao..obbbbbbo........",
-    "oaooo...obbbbbbo........",
-    "oao....obbbbbbbbo.......",
-    "oooo...obaaaaaabo.......",
-    "..oooo.obaaaaaabo.......",
-    "....oo.obaaaaaabo.......",
-    "......oobaaaaaaoo.......",
-    ".....ossoaaaaaobbo......",
-    ".....ossooooooobbo......",
-    "......oo.......oo.......",
-    "........................",
-  ];
+/** Đốm lửa hình giọt nằm ngang hướng phải, lõi trắng. */
+function flame(x: number, y: number, r: number): Part {
+  const g = layer();
+  put(g, polygon([[x - r * 0.6, y], [x + r * 0.6, y - r * 0.85], [x + r * 1.5, y - r * 0.2], [x + r * 1.6, y + r * 0.5], [x + r * 0.6, y + r * 0.85]]), "y");
+  if (r > 2.2) put(g, ellipse(x + r * 0.7, y + 0.2, r * 0.55, r * 0.4), "w", true);
+  return whole(g);
+}
 
-const drag2: Frame = [
-    ".............oooo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    ".........oo....oo.......",
-    "..........oooooo........",
-    ".........ollllbbo.......",
-    "........obllllbbwo......",
-    "...oo...obbbbbbebbo.....",
-    "..oaao..obbbbbbbbbbo....",
-    ".oaaaao.obbbbbbbbbao....",
-    ".oaaaao..ooooobbooo.....",
-    "..oaao..oobbbboo........",
-    "...oo...obbbbbbo........",
-    "........obbbbbbo........",
-    "oo......obbbbbbo........",
-    "oao.....obbbbbbo........",
-    "oao....obbbbbbbbo.......",
-    "oooo...obaaaaaabo.......",
-    "..oooo.obaaaaaabo.......",
-    "....oo.obaaaaaabo.......",
-    ".......ooaaaaaooo.......",
-    "......ossoaaaobbo.......",
-    "......ossooooobbo.......",
-    ".......oo.....oo........",
-  ];
+interface Pose extends Face {
+  dx?: number;
+  dy?: number;
+  hdx?: number;
+  hdy?: number;
+  /** (dx, nhấc) bàn chân: xa, gần. */
+  feet?: [number, number][];
+  /** Lệch các khúc đuôi (sóng). */
+  wave?: number[];
+  wingA?: number;
+  wingL?: number;
+  farWingA?: number;
+  /** Điểm cuối tay gần/xa so với vai. */
+  hand?: Point;
+  farHand?: Point;
+  extra?: Part[];
+}
+
+function pose({ dx = 0, dy = 0, hdx = 0, hdy = 0, feet = [[0, 0], [0, 0]], wave = [0, 0, 0], wingA = 215, wingL = 12, farWingA, hand = [2, 4], farHand = [2, 4], extra = [], ...face }: Pose): Frame {
+  const cx = 20 + dx;
+  const cy = 29 + dy;
+  const hips: Point[] = [[cx - 3, cy + 4], [cx + 1, cy + 5]];
+  const legs = hips.map(([x, y], i) => leg([x, y], [x + feet[i][0], FLOOR - feet[i][1]], i === 0));
+  const sh: Point = [cx + 6, cy - 3];
+  const wsh: Point = [cx - 3, cy - 6];
+  return compose(W, H, [
+    wing([wsh[0] + 2, wsh[1] - 1], farWingA ?? wingA + 15, wingL, true),
+    arm([sh[0] + 2, sh[1] - 1], [sh[0] + 2 + farHand[0], sh[1] - 1 + farHand[1]], true),
+    ...tail([[cx - 5, cy + 4], [cx - 10, cy + 6], [cx - 14 + wave[0], cy + 4 - wave[1]], [cx - 16 + wave[1], cy - 1 - wave[2]]]),
+    legs[0],
+    spikes([[cx - 5, cy - 6, 215], [cx - 7.5, cy - 2, 195]]),
+    body(cx, cy),
+    legs[1],
+    wing(wsh, wingA, wingL),
+    arm(sh, [sh[0] + hand[0], sh[1] + hand[1]]),
+    ...head(12 + dx + hdx, 1 + dy + hdy, face),
+    ...extra,
+  ]);
+}
+
+const WAVE = [0, 1, 1, 1, 0, -1, -1, -1];
+const waveAt = (i: number, n = WAVE.length): number[] => [0, 1, 2].map((k) => WAVE[(((i - k) % n) + n) % n]);
+
+const IDLE: Pose[] = [
+  {}, {}, { dy: 1 }, { dy: 1 }, {}, {}, { eyes: "blink" }, {}, { dy: 1 }, { dy: 1 },
+  { wingA: 225 }, { wingA: 245 }, { wingA: 230 }, {}, { hdx: 1, hdy: 1 }, { hdx: 1, hdy: 1 }, { hdx: 1, hdy: 1, eyes: "blink" },
+  { hdx: 1, hdy: 1 }, {}, { dy: 1, mouth: "chew" }, { dy: 1 }, {},
+];
+const idle = IDLE.map((p, i) => pose({ ...p, wave: waveAt(Math.floor(i / 3)) }));
+
+// Bước 2 chân lạch bạch: chân chạm đất trượt về sau, nhấc khi đưa lên trước.
+const STEP: [number, number][] = [[3, 0], [1, 0], [-1, 0], [-3, 0], [-2, 2], [0, 3], [2, 2], [3, 1]];
+const BOB = [0, 1, 0, -1, 0, 1, 0, -1];
+const walk = Array.from({ length: 8 }, (_, f) =>
+  pose({
+    feet: [STEP[(f + 4) % 8], STEP[f]],
+    dy: BOB[f] === 1 ? 1 : 0,
+    hdy: BOB[f] === -1 ? -1 : 0,
+    wave: waveAt(f),
+    hand: [3 + STEP[(f + 4) % 8][0] * 0.5, 4],
+    farHand: [3 + STEP[f][0] * 0.5, 4],
+  }),
+);
+
+const RSTEP: [number, number][] = [[4, 0], [0, 0], [-4, 0], [-3, 3], [1, 4], [4, 2]];
+const run = Array.from({ length: 6 }, (_, f) =>
+  pose({
+    feet: [RSTEP[(f + 3) % 6], RSTEP[f]],
+    dy: f % 3 === 1 ? 0 : -1,
+    hdx: 2,
+    hdy: 1,
+    wave: [-1, -1, -1 + (f % 2)],
+    wingA: f % 3 === 0 ? 205 : f % 3 === 1 ? 240 : 220,
+    hand: [4, 1],
+    farHand: [4, 1],
+    mouth: "open",
+  }),
+);
+
+/** Ngồi bệt: thân hạ thấp, hai chân duỗi về trước, đuôi vòng trên đất. */
+function sitFrame({ sway = 0, hold, ...face }: Face & { sway?: number; hold?: Part[]; hand?: Point }, hand: Point = [3, 4], extra: Part[] = []): Frame {
+  const cx = 20 + sway;
+  const cy = 31;
+  return compose(W, H, [
+    wing([cx - 1, cy - 7], 240, 12, true),
+    arm([cx + 6, cy - 4], [cx + 6 + hand[0], cy - 4 + hand[1]], true),
+    ...tail([[cx - 4, cy + 6], [cx - 10, cy + 7], [cx - 15, cy + 5], [cx - 16, cy]]),
+    leg([cx - 1, cy + 4], [cx + 5, FLOOR], true),
+    spikes([[cx - 5, cy - 6, 215], [cx - 7.5, cy - 2, 195]]),
+    body(cx, cy, 9, 7),
+    leg([cx + 3, cy + 5], [cx + 9, FLOOR]),
+    wing([cx - 3, cy - 6], 220, 12),
+    ...(hold ?? []),
+    ...head(12 + sway * 2, 2, face),
+    arm([cx + 4, cy - 3], [cx + 4 + hand[0], cy - 3 + hand[1]]),
+    ...extra,
+  ]);
+}
+
+const SIT: Face[] = [{}, {}, {}, { eyes: "happy" }, { eyes: "happy" }, { eyes: "happy", mouth: "open" }, {}, { eyes: "blink" }, {}, {}, { mouth: "chew" }, {}];
+const sit = SIT.map((f) => sitFrame(f));
+
+const dizzy = [0, 1, 0, -1].map((s, i) => sitFrame({ sway: s, eyes: "dizzy", mouth: i % 2 ? "chew" : "smile" }));
+
+/** Cuộn tròn ngủ: thân bè trên đất, đầu gối lên, đuôi quấn phía trước, cánh khép như chăn. */
+const sleep = [0, 1].map((b) =>
+  compose(W, H, [
+    spikes([[12, 27 - b * 0.5, 240], [18, 26 - b * 0.5, 265], [24, 26 - b * 0.5, 290]]),
+    whole(shade(put(layer(), ellipse(19, 32.4 - b * 0.4, 13.5, 6.4 + b * 0.5), "b"))),
+    wing([20, 28], 175, 11),
+    ...head(15, 15, { eyes: "sleep", mouth: "chew" }),
+    ...tail([[7, 33], [9, 37], [27, 37], [37, 36]]),
+  ]),
+);
+
+/** Nằm sấp duỗi dài: cằm chạm đất, chân sau duỗi ra sau, bụng phập phồng. */
+const lie = [0, 1, 2, 1].map((b) => {
+  const g = layer();
+  put(g, ellipse(16, 33.5 - b * 0.25, 12.5, 4.4 + b * 0.4, 2.2), "b");
+  shade(g);
+  return compose(W, H, [
+    ...tail([[6, 34], [3, 33], [3, 29]]),
+    spikes([[8, 29.5, 255], [13, 29, 270]]),
+    whole(g),
+    leg([9, 36], [3, FLOOR]),
+    wing([14, 30], 190, 9),
+    ...head(16, 16, { eyes: "sleep", mouth: b === 2 ? "chew" : "smile" }),
+    arm([30, 35], [35, 37]),
+  ]);
+});
+
+const fall = [0, 1].map((k) =>
+  pose({
+    dy: -2,
+    feet: [[-3, 3 + k], [4, 2 - k]],
+    hand: [4, -5 - k],
+    farHand: [3, -6 + k],
+    wingA: 215 + k * 30,
+    farWingA: 235 + k * 30,
+    wingL: 11,
+    eyes: "wide",
+    mouth: "open",
+    wave: [1, 2 * (k ? 1 : -1), 2],
+  }),
+);
+
+const drag = [0, 1, 0, -1, 0, 1, 0, -1].map((d, i) => {
+  const cx = 24;
+  const cy = 30;
+  return compose(W, H, [
+    wing([cx + 3, cy - 6], 300 - d * 6, 10, true),
+    ...tail([[cx, cy + 5], [cx - 3, cy + 7], [cx - 6 - d, cy + 8], [cx - 9 - d * 2, cy + 7]]),
+    leg([cx - 3, cy + 4], [cx - 4 + d, FLOOR], true),
+    body(cx, cy, 7.5, 8),
+    leg([cx + 3, cy + 5], [cx + 2 + d, FLOOR]),
+    wing([cx - 3, cy - 6], 240 + d * 6, 10),
+    ...head(11, 1, { eyes: i === 4 ? "blink" : "lid", mouth: "smile" }),
+    arm([cx - 6, cy - 3], [cx - 8 + d, cy + 3]),
+    arm([cx + 6, cy - 3], [cx + 8 + d, cy + 3]),
+  ]);
+});
+
+/** Quả táo 'p' có điểm sáng 'w' và cuống; `bite` 0..2 là số miếng đã cắn. */
+function apple(x: number, y: number, bite: number): Part[] {
+  const g = layer();
+  put(g, ellipse(x, y, 3.6, 3.3), "p");
+  put(g, [[x - 2, y - 2], [x - 2, y - 1]], "w", true);
+  for (let k = 0; k < bite; k++) put(g, ellipse(x + 3.5, y - 1.5 + k * 2.5, 1.6, 1.4), ".");
+  const st = layer();
+  put(st, [[x, y - 4], [x + 1, y - 5]], "s");
+  return [whole(st), whole(g)];
+}
+const EAT: [number, Mouth, number][] = [[0, "open", 0], [1, "chew", 1], [0, "chew", 1], [1, "chew", 1], [0, "open", 1], [1, "chew", 2], [0, "chew", 2], [1, "chew", 2]];
+const eat = EAT.map(([d, mouth, bite], i) =>
+  sitFrame({ mouth, eyes: i === 0 || i === 4 ? "open" : "happy" }, [1, 1 - d], apple(32, 26 - d, bite)),
+);
+
+// Phun một đốm lửa nhỏ: hít vào → phồng má → phụt lửa → tắt dần.
+const PLAY: [Pose, number][] = [
+  [{}, 0],
+  [{ hdx: -1, hdy: 1, eyes: "blink", mouth: "puff", dy: 1 }, 0],
+  [{ hdx: -1, hdy: 1, eyes: "blink", mouth: "puff", dy: 1 }, 0],
+  [{ hdx: 1, eyes: "happy", mouth: "fire" }, 2.6],
+  [{ hdx: 1, eyes: "happy", mouth: "fire" }, 4.2],
+  [{ hdx: 1, eyes: "happy", mouth: "fire" }, 3.6],
+  [{ hdx: 1, eyes: "happy", mouth: "open" }, 2],
+  [{ eyes: "happy" }, 0],
+];
+const play = PLAY.map(([p, r]) => pose({ ...p, dx: -5, extra: r ? [flame(38 + (p.hdx ?? 0) + r * 0.6, 17 + (p.dy ?? 0), r)] : [] }));
+
+// Vươn vai: giang cánh, giơ tay, ngáp lộ đốm lửa.
+const STRETCH: Pose[] = [
+  {},
+  { wingA: 225, wingL: 11, hand: [3, 0], farHand: [3, 0] },
+  { wingA: 210, farWingA: 240, wingL: 12, hand: [2, -5], farHand: [3, -5], eyes: "blink", dy: -1, feet: [[0, 0], [0, 0]] },
+  { wingA: 200, farWingA: 235, wingL: 13, hand: [2, -6], farHand: [3, -6], eyes: "blink", mouth: "yawn", dy: -1, hdy: -1 },
+  { wingA: 200, farWingA: 235, wingL: 13, hand: [2, -6], farHand: [3, -6], eyes: "blink", mouth: "yawn", dy: -1, hdy: -1 },
+  { wingA: 200, farWingA: 235, wingL: 13, hand: [2, -6], farHand: [3, -6], eyes: "blink", mouth: "yawn", dy: -1, hdy: -1 },
+  { wingA: 215, wingL: 11, hand: [3, 0], farHand: [3, 0], eyes: "blink" },
+  { dy: 1, eyes: "blink", mouth: "chew" },
+  { eyes: "happy" },
+  {},
+];
+const stretch = STRETCH.map((p) => pose(p));
+
+const BALL = (() => {
+  const g = grid(22, 22);
+  put(g, ellipse(11, 11.5, 10, 10), "b");
+  put(g, ellipse(13, 13, 5.5, 5), "a");
+  put(g, polygon([[6, 3], [4, -0.5], [9, 2]]), "a");
+  put(g, polygon([[13, 1.5], [14, -1], [16, 2.5]]), "a");
+  put(g, polygon([[1, 9], [-1, 11], [1, 13]]), "a");
+  put(g, stroke([[3, 15], [6, 19], [12, 20]], 2), "s");
+  put(g, polygon([[12, 19], [16, 21], [13, 17]]), "a");
+  stamp(g, ["o...o", ".o.o.", "o...o"], 8, 7);
+  put(g, [[7, 11], [15, 11]], "p");
+  return g.map((r) => r.join(""));
+})();
+const tumble = [0, 1, 2, 3].map((t) => {
+  const g = grid(22, 22);
+  stamp(g, rotate(BALL, t), 0, 0);
+  shade(g);
+  return compose(W, H, [part(g, 13, 17)]);
+});
+
+// Bay: thân ngả ngang, chân co, đuôi duỗi sau; cánh vỗ lên-xuống, cánh xa lệch pha.
+const FLAP = [270, 248, 222, 196, 170, 155, 190, 235];
+const fly = FLAP.map((a, i) => {
+  const bob = [0, 0, 1, 1, 1, 0, -1, -1][i];
+  const cx = 16;
+  const cy = 26 + bob;
+  const w = waveAt(i);
+  return compose(W, H, [
+    wing([cx + 3, cy - 6], a + 12, 16, true),
+    ...tail([[cx - 6, cy + 1], [cx - 10, cy + 2], [cx - 13, cy + 1 + w[1]], [cx - 15, cy - 1 + w[2] * 2]]),
+    leg([cx - 3, cy + 4], [cx - 8, cy + 8], true),
+    spikes([[cx - 4, cy - 5, 250], [cx - 8, cy - 3, 225]]),
+    body(cx, cy, 10, 6.5),
+    leg([cx + 1, cy + 5], [cx - 4, cy + 9]),
+    ...head(17, 5 + bob, {}),
+    arm([cx + 8, cy - 1], [cx + 10, cy + 3]),
+    wing([cx, cy - 5], a, 16),
+  ]);
+});
 
 const dragon: PetSpriteSet = {
   kind: "dragon",
   name: "Rồng",
-  width: 24,
-  height: 24,
+  width: W,
+  height: H,
   defaultColors: { body: "#4caf6b", accent: "#f6e05e" },
   animations: {
-  idle: { frames: [idle1, idle2], fps: 2, loop: true },
-  walk: { frames: [walk1, walk2, walk3, walk4], fps: 8, loop: true },
-  run: { frames: [run1, run2, run3, run4], fps: 12, loop: true },
-  sit: { frames: [sit1, sit2], fps: 2, loop: true },
-  sleep: { frames: [sleep1, sleep2], fps: 1.5, loop: true },
-  fall: { frames: [fall1], fps: 6, loop: true },
-  drag: { frames: [drag1, drag2], fps: 6, loop: true },
+    idle: { frames: idle, fps: 5, loop: true },
+    walk: { frames: walk, fps: 10, loop: true },
+    run: { frames: run, fps: 13, loop: true },
+    sit: { frames: sit, fps: 4, loop: true },
+    sleep: { frames: sleep, fps: 1.2, loop: true },
+    fall: { frames: fall, fps: 8, loop: true },
+    drag: { frames: drag, fps: 6, loop: true },
+    lie: { frames: lie, fps: 2, loop: true },
+    eat: { frames: eat, fps: 4, loop: true },
+    play: { frames: play, fps: 7, loop: true },
+    stretch: { frames: stretch, fps: 5, loop: false },
+    dizzy: { frames: dizzy, fps: 4, loop: true },
+    tumble: { frames: tumble, fps: 12, loop: true },
+    fly: { frames: fly, fps: 12, loop: true },
   },
 };
-
 export default dragon;

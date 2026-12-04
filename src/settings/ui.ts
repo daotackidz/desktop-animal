@@ -31,7 +31,7 @@ const BODY_PRESETS = ["#f2b07a", "#ffffff", "#3a3a3a", "#8b5a2b", "#f5c6d6", "#9
 const ACCENT_PRESETS = ["#ffffff", "#fde68a", "#fca5a5", "#a7f3d0", "#93c5fd", "#d8b4fe", "#5b3a29", "#f9a8d4"];
 const PREVIEW_CYCLE: readonly AnimationName[] = ["idle", "walk", "run", "sit", "sleep"];
 const PREVIEW_STEP_MS = 2500;
-const THUMB_PIXEL = 2;
+const THUMB_PIXEL = 1;
 
 /** DOM for the settings window. Methods rebuild their region; controls only call back into `actions`. */
 export class SettingsUi {
@@ -100,7 +100,7 @@ export class SettingsUi {
     mountPreview(preview, { cycle: PREVIEW_CYCLE, stepMs: PREVIEW_STEP_MS }, () => ({
       kind: pet.kind,
       colors: pet.colors,
-      pixel: pet.scale * 2,
+      pixel: pet.scale + 2,
     }));
 
     return h(
