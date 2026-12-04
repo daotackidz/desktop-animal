@@ -4,7 +4,7 @@ import { compose, ellipse, grid, part, polygon, put, rotate, shade, stamp, strok
 const W = 48;
 const H = 40;
 
-type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "dizzy";
+type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "lid" | "dizzy";
 type Ears = "up" | "flop" | "back" | "flat" | "twitch";
 type Mouth = "w" | "chew" | "open" | "yawn";
 
@@ -15,6 +15,7 @@ const EYE: Record<Eyes, string[]> = {
   happy: [".....", ".ooo.", "o...o", ".....", ".....", "....."],
   sleep: [".....", ".....", ".....", "o...o", ".ooo.", "....."],
   wide: [".ooo.", "owwwo", "owewo", "owwwo", ".ooo.", "....."],
+  lid: [".....", "ooooo", "eeeee", "ewwee", "eeeee", ".eee."],
   dizzy: ["o...o", ".o.o.", "..o..", ".o.o.", "o...o", "....."],
 };
 // Miệng cạnh mũi (toạ độ theo đầu).
@@ -133,12 +134,14 @@ interface Pose extends Face {
   /** Đầu/ngực chúi xuống. */
   t?: number;
   squash?: number;
+  /** Đuôi bông dựng lên (px). */
+  tail?: number;
   hind?: Hind;
   front?: Front;
   x?: number;
 }
 
-function hop({ dy = 0, s = 0, t = 0, squash = 0, hind = "fold", front = "down", x = 0, ...face }: Pose, extra: Part[] = []): Frame {
+function hop({ dy = 0, s = 0, t = 0, squash = 0, tail = 0, hind = "fold", front = "down", x = 0, ...face }: Pose, extra: Part[] = []): Frame {
   const g = layer();
   const hcx = 17 - s + x;
   const hcy = 30 + dy + squash;
@@ -170,7 +173,7 @@ function hop({ dy = 0, s = 0, t = 0, squash = 0, hind = "fold", front = "down", 
     foot(a + 3, b - 1, c + 3, d - 1, true),
     whole(g),
     foot(a, b, c, d),
-    puff(6.5 - s + x, 27 + dy + squash),
+    puff(6.5 - s + x, 27 + dy + squash - tail),
     paw(sx, sy, fx, fy),
     ...head(face, 21 + s + x, 13 + dy + t),
     ...extra,
@@ -211,6 +214,7 @@ const FEYE: Record<Eyes, string[]> = {
   happy: ["....", ".oo.", "o..o", "....", "...."],
   sleep: ["....", "....", "o..o", ".oo.", "...."],
   wide: [".oo.", "owwo", "oweo", "owwo", ".oo."],
+  lid: ["....", "oooo", "eeee", "ewee", ".ee."],
   dizzy: ["o..o", ".oo.", ".oo.", "o..o", "...."],
 };
 const FMOUTH: Record<Mouth, string[]> = {
@@ -458,6 +462,12 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
   ]);
 });
 
+// Ngồi xổm: lưng gù, mông ép sát đất, đuôi bông vểnh; bàn chân giữ chỗ như idle.
+const squat = [
+  hop({ squash: 1, tail: 4, ears: "back" }),
+  hop({ squash: 2, t: 1, tail: 4, ears: "back", eyes: "lid" }),
+];
+
 const rabbit: PetSpriteSet = {
   kind: "rabbit",
   name: "Thỏ",
@@ -482,6 +492,7 @@ const rabbit: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
   },
 };
 export default rabbit;

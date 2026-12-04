@@ -1,4 +1,5 @@
 import type { ClickThroughController, Point } from "../core/clickThrough";
+import type { GroundItem } from "../effects/groundItems";
 import type { Pet } from "./pet";
 import type { PetManager } from "./petManager";
 import { openPetMenu } from "./petMenu";
@@ -12,12 +13,14 @@ interface Press {
   start: Point;
   dragging: boolean;
   history: { p: Point; t: number }[];
+  /** Bấm trúng chất thải dưới chân pet: nhả ra không kéo thì dọn thay vì vuốt. */
+  waste: GroundItem | null;
 }
 
 /**
  * Mouse interaction with pets: click = pat (hearts), double-click = chase the cursor,
  * press-and-move = pick up by the scruff, release = throw with the pointer's velocity.
- * Right-click = the pet's menu.
+ * Right-click = the pet's menu. Click chất thải = dọn (kéo qua thì không).
  */
 export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager, clickThrough: ClickThroughController): void {
   let press: Press | null = null;
@@ -35,13 +38,18 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
     if (e.button !== 0) return;
     const p = point(e);
     const pet = manager.petAt(p);
+    const waste = manager.wasteAt(p);
+    if (!pet && waste) {
+      manager.clean(waste);
+      return;
+    }
     if (!pet) {
       const owner = manager.effects.bubbleAt(p);
       if (owner) manager.speech.bubbleClicked(owner);
       return;
     }
     canvas.setPointerCapture(e.pointerId);
-    press = { pet, start: p, dragging: false, history: [{ p, t: e.timeStamp }] };
+    press = { pet, start: p, dragging: false, history: [{ p, t: e.timeStamp }], waste };
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -68,6 +76,10 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
       const dt = (e.timeStamp - first.t) / 1000;
       const p = point(e);
       finishDrag(current, dt > 0.005 ? { x: (p.x - first.p.x) / dt, y: (p.y - first.p.y) / dt } : { x: 0, y: 0 });
+      return;
+    }
+    if (current.waste) {
+      manager.clean(current.waste);
       return;
     }
     const isDouble = lastClick?.pet === current.pet && e.timeStamp - lastClick.t < DOUBLE_CLICK_MS;

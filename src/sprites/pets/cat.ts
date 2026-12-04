@@ -479,6 +479,29 @@ function groomFrame(lift: number, lick: boolean, eyes: Eyes): Frame {
 }
 const groom = [groomFrame(0, false, "happy"), groomFrame(1, true, "happy"), groomFrame(0, true, "sleep"), groomFrame(1, false, "happy")];
 
+/** Ngồi xổm: chân trước thẳng, mông hạ sát đất lùi ra sau, đùi sau gập tròn, đuôi dựng; bàn chân giữ cột như idle. */
+function squatFrame(d: number, eyes: Eyes): Frame {
+  const g = layer();
+  put(g, ellipse(14, 31 + d, 8, 5.5), "b");
+  put(g, ellipse(23, 26 + d, 7.5, 6.5, 2.2), "b");
+  shade(g);
+  put(g, ellipse(27, 29 + d, 3.5, 3.5), "a", true);
+  const thigh = layer();
+  put(thigh, ellipse(15, 33 + d, 5, 4.2), "b");
+  shade(thigh);
+  return compose(W, H, [
+    leg(true, [17, 34 + d], [16, FLOOR]),
+    leg(true, [26, 29 + d], [26, FLOOR]),
+    tail([[9, 30 + d], [5, 27 + d], [4, 21 + d], [6, 16 + d]]),
+    whole(g),
+    whole(thigh),
+    leg(false, [14, 35 + d], [13, FLOOR]),
+    leg(false, [23, 30 + d], [23, FLOOR]),
+    part(head({ eyes, ears: d ? "back" : "up" }), 18, 4 + d),
+  ]);
+}
+const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
+
 const cat: PetSpriteSet = {
   kind: "cat",
   name: "Mèo",
@@ -502,6 +525,7 @@ const cat: PetSpriteSet = {
     climb: { frames: climb, fps: 8, loop: true },
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
   },
 };
 export default cat;

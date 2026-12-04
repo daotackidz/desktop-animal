@@ -2,7 +2,8 @@ import type { MoodName } from "./phrases";
 
 export type MoodEvent =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "nibble" | "thrown" | "dizzy" | "dragSleeping" | "woken"
-  | "summon" | "social" | "butterfly" | "butterflyGone" | "climb" | "chase" | "cursorNear" | "bubbleClick";
+  | "summon" | "social" | "butterfly" | "butterflyGone" | "climb" | "chase" | "cursorNear" | "bubbleClick"
+  | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake";
 
 /** [vui, năng lượng, no, chán, bực, phấn khích] cộng ngay khi có sự kiện. */
 const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean?]> = {
@@ -23,6 +24,12 @@ const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean
   chase: [10, -5, 0, -40, 0, true],
   cursorNear: [2, 0, 0, -5, 0],
   bubbleClick: [3, 0, 0, 0, 0],
+  relieved: [3, 0, 0, 0, -5],
+  cleaned: [5, 0, 0, 0, -5],
+  cleanedOther: [0, 0, 0, -5, 0],
+  disgust: [0, 0, 0, 0, 3],
+  zoomies: [5, -8, 0, -30, 0],
+  shake: [0, 0, 0, 0, -5],
 };
 
 const EXCITED_TIME = 15;
@@ -30,7 +37,7 @@ const PAT_WINDOW = 10;
 const PAT_LIMIT = 5;
 const QUIET_BORED = 60; // s không có sự kiện nào thì bắt đầu chán dần
 const LONELY_AFTER = 600; // s chưa gặp con nào
-const ACTIVE = new Set(["run", "climb", "play", "chase", "seek", "fly", "spin"]);
+const ACTIVE = new Set(["run", "climb", "play", "chase", "seek", "fly", "spin", "zoomies"]);
 const RESTING = new Set(["sleep", "lie"]);
 const STORAGE_KEY = "desktop-animal.mood.v1";
 const FULL_FLOOR = 35;

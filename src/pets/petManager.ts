@@ -3,9 +3,11 @@ import type { Point, Rect } from "../core/clickThrough";
 import { floorBelow } from "../core/platforms";
 import type { Stage } from "../core/stage";
 import { Effects } from "../effects/effects";
+import { GroundItems, type GroundItem } from "../effects/groundItems";
 import { spriteCache } from "../sprites/spriteCache";
 import { GRAVITY, Pet } from "./pet";
 import { CALLS } from "./phrases";
+import { PottyDirector } from "./potty";
 import { SpeechDirector } from "./speech";
 
 const GREET_COOLDOWN = 30; // s
@@ -65,6 +67,11 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 /** Hai vùng chạm nhau, tính cả lề 2px mỗi bên mà clearRect xóa thêm. */
 const overlaps = (a: Rect, b: Rect) =>
   a.x - 4 < b.x + b.width && b.x - 4 < a.x + a.width && a.y - 4 < b.y + b.height && b.y - 4 < a.y + a.height;
+/** Vùng vẽ có khóa: cluster hiệu ứng hoặc vật thể sàn. */
+interface Area {
+  rect: Rect;
+  key: string;
+}
 const pairKey = (kind: string, a: Pet, b: Pet) => (a.id < b.id ? `${kind}|${a.id}|${b.id}` : `${kind}|${b.id}|${a.id}`);
 
 /** Owns all on-screen pets and keeps them in sync with the saved configuration. */
@@ -89,10 +96,13 @@ export class PetManager {
   private hiddenIds = new Set<string>();
   readonly effects: Effects;
   readonly speech: SpeechDirector;
+  readonly ground = new GroundItems();
+  readonly potty: PottyDirector;
 
   constructor(private readonly stage: Stage) {
     this.effects = new Effects(stage);
     this.speech = new SpeechDirector(this.effects);
+    this.potty = new PottyDirector(stage, this.effects, this.ground, this.speech);
   }
 
   /**
@@ -115,7 +125,11 @@ export class PetManager {
     this.hiddenIds = new Set(config.pets.filter((cfg) => cfg.hidden).map((cfg) => cfg.id));
     spriteCache.prune(visible.map((p) => p.colors));
     this.level = config.liveliness;
-    for (const pet of this.pets) this.speech.adopt(pet);
+    for (const pet of this.pets) {
+      pet.liveliness = config.liveliness;
+      this.speech.adopt(pet);
+    }
+    this.potty.configure(config.potty);
     this.speech.configure(
       { talk: config.talk, lang: config.talkLang, reminders: config.reminders, online: config.onlineLines, level: config.liveliness },
       config.pets.map((p) => p.id),
@@ -142,8 +156,10 @@ export class PetManager {
     this.socialize();
     this.feeding();
     this.interact(dt);
+    this.potty.step(dt, this.clock, this.pets);
     this.speech.update(dt, this.clock, this.pets, cursor);
     this.effects.update(dt);
+    this.ground.update(dt);
   }
 
   /** When two moving pets bump into each other they may stop and greet. */
@@ -257,6 +273,7 @@ export class PetManager {
     }
     if ((this.scanTimer -= dt) > 0) return;
     this.scanTimer = SCAN_PERIOD;
+    this.potty.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     this.scan();
   }
 
@@ -521,6 +538,7 @@ export class PetManager {
     if (!winner) return;
     this.effects.eatTreat();
     winner.eat();
+    this.potty.ate(winner);
   }
 
   /**
@@ -533,6 +551,9 @@ export class PetManager {
     const order = [...this.pets.filter((p) => p.state !== "ride"), ...this.pets.filter((p) => p.state === "ride")];
     const now = order.map((p) => ({ key: p.renderKey, rect: p.drawRect }));
     const fx = this.effects.clusters();
+    // vật thể sàn: vùng riêng, vẽ dưới pet; không có thì không tạo mảng mới
+    const ground = this.ground.items;
+    const areas: Area[] = ground.length === 0 ? fx : [...ground, ...fx];
 
     const dirty: Rect[] = [];
     const redraw = new Set<Pet>();
@@ -545,9 +566,9 @@ export class PetManager {
       dirty.push(now[i].rect);
     });
     // vùng hiệu ứng mới hoặc đổi hình thì vẽ lại; vùng cũ không còn thì xóa
-    const fxKeys = new Set(fx.map((c) => c.key));
+    const fxKeys = new Set(areas.map((c) => c.key));
     for (const [key, rect] of this.drawnFx) if (!fxKeys.has(key)) dirty.push(rect);
-    const redrawFx = new Set(fx.filter((c) => !this.drawnFx.has(c.key)));
+    const redrawFx = new Set<Area>(areas.filter((c) => !this.drawnFx.has(c.key)));
     for (const c of redrawFx) dirty.push(c.rect);
     if (dirty.length === 0) return;
     // hiệu ứng có độ trong suốt, vẽ chồng lên chính nó sẽ đậm dần: vùng hiệu ứng chạm vùng bị xóa phải vẽ lại cả vùng;
@@ -560,7 +581,7 @@ export class PetManager {
         dirty.push(now[i].rect);
         added = true;
       });
-      for (const c of fx) {
+      for (const c of areas) {
         const old = this.drawnFx.get(c.key);
         if (redrawFx.has(c) || !dirty.some((r) => overlaps(r, c.rect) || (old !== undefined && overlaps(r, old)))) continue;
         redrawFx.add(c);
@@ -572,10 +593,11 @@ export class PetManager {
 
     const { ctx } = this.stage;
     for (const r of dirty) ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
+    if (ground.length > 0) this.ground.draw(ctx, ground.filter((c) => redrawFx.has(c)));
     for (const pet of order) if (redraw.has(pet)) pet.draw(this.stage);
     this.effects.draw(ctx, fx.filter((c) => redrawFx.has(c)).flatMap((c) => c.items));
     this.drawn = new Map(order.map((pet, i) => [pet, now[i]]));
-    this.drawnFx = new Map(fx.map((c) => [c.key, redrawFx.has(c) ? c.rect : this.drawnFx.get(c.key)!]));
+    this.drawnFx = new Map(areas.map((c) => [c.key, redrawFx.has(c) ? c.rect : this.drawnFx.get(c.key)!]));
   }
 
   /** Forget what was drawn (after the canvas was resized/cleared). */
@@ -597,6 +619,36 @@ export class PetManager {
   }
 
   get hitboxes(): Rect[] {
-    return [...this.pets.map((p) => p.hitbox), ...this.effects.bubbleRects];
+    const boxes = [...this.pets.map((p) => p.hitbox), ...this.effects.bubbleRects];
+    return this.ground.hitRects.length === 0 ? boxes : boxes.concat(this.ground.hitRects);
+  }
+
+  /** Chất thải dưới điểm `p` (để click dọn). */
+  wasteAt(p: Point): GroundItem | null {
+    return this.ground.at(p);
+  }
+
+  get wasteCount(): number {
+    return this.ground.waste.length;
+  }
+
+  clean(item: GroundItem): void {
+    this.potty.clean(item, this.pets);
+  }
+
+  cleanAll(): void {
+    this.potty.cleanAll(this.pets);
+  }
+
+  /** Thử nhanh từ console (bật DEBUG_KEY): "poop" | "pee" | "zoomies" | "shake"; `index`: pet thứ mấy. */
+  debug(action: "poop" | "pee" | "zoomies" | "shake", index = 0): boolean {
+    const pet = this.pets[index];
+    if (!pet) return false;
+    if (action === "zoomies" || action === "shake") {
+      pet.act(action);
+      return true;
+    }
+    if (pet.busy || pet.engaged) return false;
+    return this.potty.start(pet, action === "pee");
   }
 }

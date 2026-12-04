@@ -452,6 +452,52 @@ const dig = DIG.map(([near, far, wag], f) => {
   ]);
 });
 
+/** Ngồi xổm: chân trước thẳng, mông hạ sát đất lùi ra sau, đùi sau gập tròn, đuôi dựng; bàn chân giữ cột như idle. */
+function squatFrame(d: number, eyes: Eyes): Frame {
+  const g = layer();
+  put(g, ellipse(14, 31 + d, 8, 5.5), "b");
+  put(g, ellipse(23, 26 + d, 7.5, 6.5, 2.2), "b");
+  shade(g);
+  put(g, ellipse(27, 29 + d, 3.5, 3.5), "a", true);
+  const thigh = layer();
+  put(thigh, ellipse(15, 33 + d, 5, 4.2), "b");
+  shade(thigh);
+  return compose(W, H, [
+    leg(true, [17, 34 + d], [16, FLOOR]),
+    leg(true, [26, 29 + d], [26, FLOOR]),
+    tail([[9, 30 + d], [5, 26 + d], [6, 20 + d]]),
+    whole(g),
+    whole(thigh),
+    leg(false, [14, 35 + d], [13, FLOOR]),
+    leg(false, [23, 30 + d], [23, FLOOR]),
+    ...head({ eyes }, 19, 6 + d),
+  ]);
+}
+const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
+
+/** Sủa: đầu ngửa sát mép trên, thân hạ `sink` để cổ vươn dài thêm; `puff` phồng ngực 1px. Bàn chân giữ cột như idle. */
+function callFrame(sink: number, hx: number, puff: number, face: Face): Frame {
+  const by = 20 + sink;
+  const neck = layer();
+  put(neck, stroke([[25, by + 4], [hx + 9, 13]], 7), "b");
+  shade(neck);
+  return compose(W, H, [
+    leg(true, [16, by + 9], [16, FLOOR]),
+    leg(true, [26, by + 9], [26, FLOOR]),
+    tail(wagTail(8, by, 3)),
+    body(8, by - puff, 22, 13 + puff),
+    whole(neck),
+    leg(false, [13, by + 10], [13, FLOOR]),
+    leg(false, [23, by + 10], [23, FLOOR]),
+    ...head(face, hx, 0),
+  ]);
+}
+const call = [
+  callFrame(0, 20, 0, { ears: "perk" }),
+  callFrame(1, 21, 0, { eyes: "happy", mouth: "gape", ears: "perk" }),
+  callFrame(1, 21, 1, { eyes: "happy", mouth: "gape", ears: "perk" }),
+];
+
 const dog: PetSpriteSet = {
   kind: "dog",
   name: "Chó",
@@ -476,6 +522,8 @@ const dog: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
+    call: { frames: call, fps: 5, loop: false },
   },
 };
 export default dog;

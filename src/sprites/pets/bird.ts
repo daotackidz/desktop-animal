@@ -410,6 +410,11 @@ const groom = ([[7, 1, "happy"], [8, 0.9, "sleep"], [9, 0.8, "happy"], [8, 0.9, 
   perch({ lift, headParts: head(18, y, { eyes, beak: "down" }) }),
 );
 
+// Ngồi xổm: thân hạ, đầu chúi về trước, đuôi chổng lên; chân giữ cột như idle.
+const squat = ([[0, "open"], [1, "lid"]] as [number, Eyes][]).map(([dy, eyes]) =>
+  pose({ dy, squash: 2, hdx: 2, hdy: 1, tailA: 228, wingA: 168, eyes }),
+);
+
 const bird: PetSpriteSet = {
   kind: "bird",
   name: "Chim",
@@ -434,6 +439,7 @@ const bird: PetSpriteSet = {
     climb: { frames: climb, fps: 8, loop: true },
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
   },
 };
 export default bird;

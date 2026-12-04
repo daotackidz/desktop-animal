@@ -11,6 +11,7 @@ export async function openPetMenu(pet: Pet, manager: PetManager): Promise<void> 
   const sleeping = pet.state === "sleep" || pet.state === "lie";
   const chasing = pet.state === "chase";
   const silenced = manager.speech.isSilenced(pet);
+  const waste = manager.wasteCount;
   const menu = await Menu.new({
     items: [
       { text: pet.config.name.trim() || SPRITE_SETS[pet.config.kind].name, enabled: false },
@@ -19,6 +20,7 @@ export async function openPetMenu(pet: Pet, manager: PetManager): Promise<void> 
       { text: "Cho ăn", action: () => manager.feedPet(pet) },
       { text: sleeping ? "Thức dậy" : "Đi ngủ", action: () => pet.toggleSleep() },
       { text: chasing ? "Thôi chạy theo chuột" : "Chạy theo chuột", action: () => pet.toggleChase() },
+      ...(waste > 0 ? [{ text: `Dọn dẹp (${waste})`, action: () => manager.cleanAll() }] : []),
       { item: "Separator" },
       { text: "Nói gì đi!", action: () => manager.speech.sayNow(pet) },
       { text: silenced ? "Cho nói lại" : "Im lặng 10 phút", action: () => manager.speech.setSilenced(pet, !silenced) },

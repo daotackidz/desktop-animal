@@ -7,7 +7,7 @@ export type Lines = Record<Lang, readonly string[]>;
 
 export type MoodName = "dizzy" | "annoyed" | "hungry" | "tired" | "excited" | "bored" | "lonely" | "happy" | "normal";
 
-export const CALLS: Record<PetKind, string> = { dog: "Gâu!", cat: "Meo~", bird: "Chíp!", rabbit: "Hí!", hamster: "Chít!", dragon: "Grào!" };
+export const CALLS: Record<PetKind, string> = { dog: "Gâu!", cat: "Meo~", bird: "Chíp!", rabbit: "Hí!", hamster: "Chít!", dragon: "Grào!", penguin: "Quác quác!", duck: "Cạp cạp!", rooster: "Ò ó o!", pig: "Ụt ịt!", buffalo: "Nghé ọ!", cow: "Ụm bò!" };
 
 export const MOOD_LABELS: Record<MoodName, string> = {
   dizzy: "Chóng mặt",
@@ -54,7 +54,8 @@ export const MOOD_LINES: Record<Exclude<MoodName, "normal" | "dizzy">, Lines> = 
 
 export type EventTopic =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "thrown" | "drag" | "summon" | "woken" | "wakeUp"
-  | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick";
+  | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick"
+  | "relieved" | "cleaned" | "disgust" | "zoomies" | "shake";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -76,6 +77,11 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   cursorNear: { vi: ["Ủa, chuột hả?", "Muốn chơi hả?", "Nhìn gì đó?", "Gãi đầu em đi!"], en: ["Hi there!", "Pet me?", "Watcha doing?"] },
   welcome: { vi: ["Lâu quá mới gặp!", "Nhớ bạn ghê ♥"], en: ["Long time no see!"] },
   bubbleClick: { vi: ["Hì!"], en: ["Hehe!"] },
+  relieved: { vi: ["Nhẹ cả người~", "Xong rồi nha!", "Phù… nhẹ bụng ghê", "Hông ai thấy đâu ha"], en: ["Ahh, much better~", "All done!", "Nobody saw that"] },
+  cleaned: { vi: ["Cảm ơn nha!", "Sạch bong rồi ♥", "Hì, ngại ghê…", "Người tốt quá ♥"], en: ["Thank you!", "Squeaky clean ♥", "Oops, thanks!"] },
+  disgust: { vi: ["Ai làm đây…", "Eo ơi!", "Né ra né ra…", "Hông phải em nha!"], en: ["Ew, who did this?", "Yuck!", "Not mine!"] },
+  zoomies: { vi: ["Vèo vèo vèo!", "Không ai cản nổi!", "Chạy nè chạy nè!", "Tăng tốc nào!"], en: ["Zoom zoom!", "Can't stop me!", "Wheee!"] },
+  shake: { vi: ["Rũ rũ rũ~", "Giũ lông xíu nè", "Phủi bụi cái đã", "Bông xù rồi nè!"], en: ["Shake shake~", "Fluff mode!", "Brrr~"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {
@@ -102,6 +108,30 @@ export const KIND_LINES: Record<PetKind, Lines> = {
   dragon: {
     vi: ["Grr… lửa nè {lửa}", "Grào!", "Rồng con nè!", "Canh kho báu nè", "Hắt xì… ra khói", "Đừng sợ, em hiền"],
     en: ["Rawr!", "Tiny but mighty", "Smoke… oops {lửa}"],
+  },
+  penguin: {
+    vi: ["Lạnh mới sướng!", "Trượt bụng nào!", "Cá đâu rồi ta?", "Mặc vest sẵn nè", "Lạch bạch ♪"],
+    en: ["Waddle waddle", "Fish please!", "Slide time!"],
+  },
+  duck: {
+    vi: ["Cạp cạp ♪", "Đi bơi không?", "Bèo ngon ghê", "Lạch bạch lạch bạch", "Vịt con nè!"],
+    en: ["Quack!", "Pond time?", "Got bread?"],
+  },
+  rooster: {
+    vi: ["Ò ó o! Dậy đi!", "Thóc đâu rồi?", "Gà trống oai ghê", "Bới bới bới…", "Ai gáy hay hơn?"],
+    en: ["Cock-a-doodle!", "Rise and shine!", "Corn please!"],
+  },
+  pig: {
+    vi: ["Ụt ịt ♪", "Ăn no rồi ngủ", "Bùn đâu ta?", "Mũi em xinh không?", "Thêm cám nha"],
+    en: ["Oink oink!", "Mud spa time", "More snacks?"],
+  },
+  buffalo: {
+    vi: ["Nghé ọ…", "Ra đồng thôi!", "Cỏ non ngon ghê", "Sừng em đẹp không?", "Tắm bùn mát quá"],
+    en: ["Moo… ish", "Mud bath time", "Big but gentle"],
+  },
+  cow: {
+    vi: ["Ụm bò~", "Cỏ ngon quá!", "Nhai nhai nhai…", "Leng keng ♪", "Sữa tươi nè!"],
+    en: ["Moo!", "Grass is great", "Chew chew…"],
   },
 };
 

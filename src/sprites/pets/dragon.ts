@@ -167,6 +167,8 @@ interface Pose extends Face {
   feet?: [number, number][];
   /** Lệch các khúc đuôi (sóng). */
   wave?: number[];
+  /** Nâng chóp đuôi lên (px). */
+  tailUp?: number;
   wingA?: number;
   wingL?: number;
   farWingA?: number;
@@ -176,7 +178,7 @@ interface Pose extends Face {
   extra?: Part[];
 }
 
-function pose({ dx = 0, dy = 0, hdx = 0, hdy = 0, feet = [[0, 0], [0, 0]], wave = [0, 0, 0], wingA = 215, wingL = 12, farWingA, hand = [2, 4], farHand = [2, 4], extra = [], ...face }: Pose): Frame {
+function pose({ dx = 0, dy = 0, hdx = 0, hdy = 0, feet = [[0, 0], [0, 0]], wave = [0, 0, 0], tailUp = 0, wingA = 215, wingL = 12, farWingA, hand = [2, 4], farHand = [2, 4], extra = [], ...face }: Pose): Frame {
   const cx = 20 + dx;
   const cy = 29 + dy;
   const hips: Point[] = [[cx - 3, cy + 4], [cx + 1, cy + 5]];
@@ -186,7 +188,7 @@ function pose({ dx = 0, dy = 0, hdx = 0, hdy = 0, feet = [[0, 0], [0, 0]], wave 
   return compose(W, H, [
     wing([wsh[0] + 2, wsh[1] - 1], farWingA ?? wingA + 15, wingL, true),
     arm([sh[0] + 2, sh[1] - 1], [sh[0] + 2 + farHand[0], sh[1] - 1 + farHand[1]], true),
-    ...tail([[cx - 5, cy + 4], [cx - 10, cy + 6], [cx - 14 + wave[0], cy + 4 - wave[1]], [cx - 16 + wave[1], cy - 1 - wave[2]]]),
+    ...tail([[cx - 5, cy + 4], [cx - 10, cy + 6 - tailUp * 0.3], [cx - 14 + wave[0], cy + 4 - wave[1] - tailUp * 0.7], [cx - 16 + wave[1] + tailUp * 0.3, cy - 1 - wave[2] - tailUp]]),
     legs[0],
     spikes([[cx - 5, cy - 6, 215], [cx - 7.5, cy - 2, 195]]),
     body(cx, cy),
@@ -535,6 +537,9 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
   ]);
 });
 
+// Ngồi xổm: thân hạ, đầu chúi nhẹ, đuôi vểnh lên; bàn chân giữ cột như idle.
+const squat = ([[1, "open"], [2, "lid"]] as [number, Eyes][]).map(([dy, eyes]) => pose({ dy, hdx: 1, tailUp: 7, wingA: 230, eyes }));
+
 const dragon: PetSpriteSet = {
   kind: "dragon",
   name: "Rồng",
@@ -559,6 +564,7 @@ const dragon: PetSpriteSet = {
     climb: { frames: climb, fps: 8, loop: true },
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
   },
 };
 export default dragon;

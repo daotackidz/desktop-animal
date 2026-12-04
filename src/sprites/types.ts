@@ -36,9 +36,12 @@ export const ANIMATION_NAMES: readonly AnimationName[] = ["idle", "walk", "run",
  *           belly/paws touch it, head points UP; mirrored for the left wall
  *   yawn    sitting yawn, non-looping         groom   sitting, licking a raised paw (bird: preening a wing), loops
  *   dig     standing, front paws scraping the ground, head down, facing right (dust is an effect), loops
+ *   squat   squatting low to relieve itself, rear lowered, tail up, facing right, loops
+ *   call    neck stretched up, mouth open calling (bark, crow, quack, moo), non-looping
+ *   slide   belly-sliding on the ground, body flat, flippers back (penguin), loops
  */
-export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly" | "climb" | "yawn" | "groom" | "dig";
-export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly", "climb", "yawn", "groom", "dig"];
+export type OptionalAnimationName = "lie" | "eat" | "play" | "stretch" | "dizzy" | "tumble" | "fly" | "climb" | "yawn" | "groom" | "dig" | "squat" | "call" | "slide";
+export const OPTIONAL_ANIMATION_NAMES: readonly OptionalAnimationName[] = ["lie", "eat", "play", "stretch", "dizzy", "tumble", "fly", "climb", "yawn", "groom", "dig", "squat", "call", "slide"];
 export type AnyAnimationName = AnimationName | OptionalAnimationName;
 
 export interface Animation {
@@ -48,7 +51,7 @@ export interface Animation {
   loop: boolean;
 }
 
-export type PetKind = "cat" | "dog" | "bird" | "rabbit" | "hamster" | "dragon";
+export type PetKind = "cat" | "dog" | "bird" | "rabbit" | "hamster" | "dragon" | "penguin" | "duck" | "rooster" | "pig" | "buffalo" | "cow";
 
 export interface PetColors {
   body: string;

@@ -6,6 +6,7 @@ import { initPlatforms, initWalls } from "./core/platforms";
 import { Stage } from "./core/stage";
 import { attachPetPointer } from "./pets/interaction";
 import { PetManager } from "./pets/petManager";
+import { DEBUG } from "./pets/potty";
 
 const stage = new Stage(document.getElementById("stage") as HTMLCanvasElement);
 const pets = new PetManager(stage);
@@ -44,6 +45,8 @@ pets.sync(loadConfig());
 onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
 
 attachPetPointer(stage.canvas, pets, clickThrough);
+// thử nhanh trong devtools: pets.debug("poop" | "pee" | "zoomies" | "shake", chỉ số pet)
+if (DEBUG) Object.assign(window, { pets });
 window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.
 window.addEventListener("resize", () => {

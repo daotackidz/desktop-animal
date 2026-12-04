@@ -82,8 +82,16 @@ const EVENT_MOOD: Partial<Record<PetEvent, MoodEvent>> = {
   summon: "summon",
   climb: "climb",
   chase: "chase",
+  relieved: "relieved",
+  disgust: "disgust",
+  zoomies: "zoomies",
+  shake: "shake",
 };
 const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
+  relieved: "relieved",
+  disgust: "disgust",
+  zoomies: "zoomies",
+  shake: "shake",
   pat: "pat",
   eat: "eat",
   lostFood: "lostFood",
@@ -97,7 +105,7 @@ const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   chase: "chase",
 };
 /** Sự kiện pet tự gặp (không do người dùng): theo giãn cách toàn màn hình như câu tâm trạng. */
-const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss"]);
+const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss", "relieved", "disgust", "zoomies", "shake"]);
 /** Người dùng can thiệp: hủy hội thoại của con đó. */
 const USER_EVENTS = new Set<PetEvent>(["pat", "sulk", "thrown", "drag", "dragSleeping", "woken", "summon", "chase"]);
 
@@ -262,6 +270,15 @@ export class SpeechDirector {
     pet.mood.apply(gone ? "butterflyGone" : "butterfly", this.clock);
     this.refresh(pet);
     if (gone) this.eventLine(pet, "butterflyMiss");
+  }
+
+  /** Người dùng dọn chất thải của `owner`: con chủ vui, các con khác bớt chán. */
+  cleaned(owner: Pet | null, pets: readonly Pet[]): void {
+    for (const pet of pets) {
+      pet.mood.apply(pet === owner ? "cleaned" : "cleanedOther", this.clock);
+      this.refresh(pet);
+    }
+    if (owner) this.eventLine(owner, "cleaned");
   }
 
   /** Click vào bong bóng: tắt sớm, pet đáp "Hì!". */

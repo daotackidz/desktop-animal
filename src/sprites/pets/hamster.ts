@@ -435,6 +435,29 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
   ]);
 });
 
+/** Ngồi xổm: mông tròn hạ sát đất, đùi sau gập, đuôi cụt vểnh, ngực/đầu giữ cao; bàn chân giữ cột như idle. */
+function squatFrame(d: number, eyes: Eyes): Frame {
+  const [farEar, body, nearEar] = blob({ b: [20, 30.5 + d, 11, 7.2], h: [30, 23.5 + d], eyes });
+  const tail = layer();
+  put(tail, ellipse(9.5, 26.5 + d, 1.6, 2.2), "b");
+  shade(tail);
+  const thigh = layer();
+  put(thigh, ellipse(15.5, 32.5 + d, 4.4, 3.2), "b");
+  shade(thigh);
+  return compose(W, H, [
+    farEar,
+    whole(tail),
+    foot(true, [17, 34 + d], [16, FLOOR]),
+    foot(true, [27, 33 + d], [27, FLOOR]),
+    foot(false, [25, 34 + d], [25, FLOOR]),
+    body,
+    whole(thigh),
+    foot(false, [15, 35], [14, FLOOR]),
+    nearEar,
+  ]);
+}
+const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
+
 const hamster: PetSpriteSet = {
   kind: "hamster",
   name: "Hamster",
@@ -459,6 +482,7 @@ const hamster: PetSpriteSet = {
     yawn: { frames: yawn, fps: 5, loop: false },
     groom: { frames: groom, fps: 4, loop: true },
     dig: { frames: dig, fps: 8, loop: true },
+    squat: { frames: squat, fps: 3, loop: true },
   },
 };
 export default hamster;

@@ -32,6 +32,8 @@ export interface AppConfig {
   reminders: boolean;
   /** Mỗi ngày tải thêm câu tiếng Anh từ Internet. */
   onlineLines: boolean;
+  /** Cho pet đi vệ sinh (chất thải trên sàn, click để dọn). */
+  potty: boolean;
 }
 
 export type TalkLang = "vi" | "en" | "mix";
@@ -80,7 +82,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true };
 }
 
 const DEFAULT_TALK = { talk: true, talkLang: "vi" as TalkLang, reminders: false, onlineLines: false };
@@ -124,6 +126,7 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     pets: clean,
     liveliness: Math.round(clamp((raw as AppConfig).liveliness, min, max, fallback)),
     ...sanitizeTalk(raw as AppConfig),
+    potty: (raw as AppConfig).potty !== false,
   };
 }
 

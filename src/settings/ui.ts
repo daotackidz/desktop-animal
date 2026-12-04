@@ -19,6 +19,7 @@ export interface SettingsActions {
   setSpeed(pet: PetConfig, speed: number): void;
   setLiveliness(level: number): void;
   setTalk(patch: Partial<TalkOptions>): void;
+  setPotty(on: boolean): void;
 }
 
 export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
@@ -139,7 +140,7 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number, talk: TalkOptions): void {
+  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean): void {
     const { min, max } = LIMITS.liveliness;
     const lang = h(
       "select",
@@ -150,6 +151,7 @@ export class SettingsUi {
     const viOnly = talk.talkLang === "vi";
     this.generalEl.replaceChildren(
       this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
+      this.toggle("Cho pet đi vệ sinh", potty, (on) => this.actions.setPotty(on)),
       this.toggle("Cho pet nói chuyện", talk.talk, (on) => this.actions.setTalk({ talk: on })),
       this.field("Ngôn ngữ lời thoại", lang),
       this.toggle("Nhắc nghỉ ngơi, uống nước", talk.reminders, (on) => this.actions.setTalk({ reminders: on })),
