@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { loadConfig, onConfigChanged } from "./config";
 import { ClickThroughController } from "./core/clickThrough";
 import { initPlatforms } from "./core/platforms";
@@ -35,4 +36,5 @@ function frame(now: number) {
 
 clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
+listen("feed", () => pets.feed()).catch((err) => console.error(err));
 requestAnimationFrame(frame);

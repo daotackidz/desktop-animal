@@ -8,6 +8,9 @@ import { Pet } from "./pet";
 const GREET_COOLDOWN_MS = 30_000;
 /** Not every encounter turns into a greeting; failed rolls still start the cooldown. */
 const GREET_CHANCE = 0.6;
+/** Share of greetings that turn into a game of tag instead. */
+const TAG_CHANCE = 0.4;
+const TAG_DURATION: [number, number] = [3, 5];
 
 /** Owns all on-screen pets and keeps them in sync with the saved configuration. */
 export class PetManager {
@@ -38,6 +41,7 @@ export class PetManager {
   update(dt: number, cursor: Point | null): void {
     for (const pet of this.pets) pet.update(dt, this.stage, this.effects, cursor);
     this.socialize();
+    this.feeding();
     this.effects.update(dt);
   }
 
@@ -56,10 +60,38 @@ export class PetManager {
         if (now - (this.lastGreet.get(key) ?? -Infinity) < GREET_COOLDOWN_MS) continue;
         this.lastGreet.set(key, now);
         if (Math.random() > GREET_CHANCE) continue;
+        if (Math.random() < TAG_CHANCE) {
+          const duration = TAG_DURATION[0] + Math.random() * (TAG_DURATION[1] - TAG_DURATION[0]);
+          a.playTag(b.centerX, false, duration);
+          b.playTag(a.centerX, true, duration);
+          continue;
+        }
         a.greet(b.centerX, this.effects);
         b.greet(a.centerX, this.effects);
       }
     }
+  }
+
+  /** Drop a treat somewhere on the floor; every pet races to it and the first to arrive eats it. */
+  feed(): void {
+    const x = this.stage.width * (0.15 + Math.random() * 0.7);
+    const y = this.stage.height;
+    const size = Math.max(2, ...this.pets.map((p) => p.fxSize));
+    this.effects.eatTreat();
+    this.effects.dropTreat(x, y, size);
+    for (const pet of this.pets) pet.goEat({ x, y });
+  }
+
+  private feeding(): void {
+    if (!this.effects.hasTreat) {
+      for (const pet of this.pets) pet.forgetFood();
+      return;
+    }
+    if (!this.effects.treatLanded) return;
+    const winner = this.pets.find((p) => p.atFood);
+    if (!winner) return;
+    this.effects.eatTreat();
+    winner.eat();
   }
 
   draw(): void {

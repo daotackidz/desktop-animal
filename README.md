@@ -22,7 +22,7 @@ File cài đặt sau khi build nằm ở `src-tauri/target/release/bundle/`:
 
 Chỉ một bản app chạy tại một thời điểm: mở app lần nữa sẽ mở cửa sổ Cài đặt của bản đang chạy.
 
-App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để ẩn/hiện thú cưng hoặc thoát.
+App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click trái mở cửa sổ **Cài đặt** (thêm/xóa pet, chọn loại, tên, màu, kích thước, tốc độ); click phải để **cho ăn**, ẩn/hiện thú cưng hoặc thoát.
 
 ## Tương tác
 
@@ -33,6 +33,10 @@ App không hiện trên taskbar — dùng **icon ở khay hệ thống**: click 
 Pet tự đi lại, ngồi, ngủ (cuộn tròn hoặc nằm nghiêng), vươn vai khi thức dậy, ăn vặt, chơi đồ chơi; rơi mạnh thì chóng mặt (sao quay quanh đầu), bị ném nhanh thì cuộn tròn lộn vòng. Chim và rồng thỉnh thoảng bay một vòng rồi đáp xuống.
 
 Pet đứng và đi được trên **mép trên các cửa sổ** đang hiện (không tính cửa sổ maximize); đi tới đầu mép thì quay lại hoặc nhảy xuống, cửa sổ di chuyển hay đóng thì pet rơi theo.
+
+**Cho ăn** (menu khay, hoặc chạy `desktop-animal.exe --feed` khi app đang chạy): một chiếc bánh rơi xuống, các pet chạy tới giành, con đến trước được ăn. Hai pet gặp nhau thì chào nhau hoặc chơi đuổi bắt.
+
+Có nhiều màn hình xếp cùng một hàng (cùng chiều cao vùng làm việc và tỉ lệ DPI) thì pet đi lại được qua tất cả; bố trí khác thì pet chỉ ở màn hình chính.
 
 Overlay không chiếm focus, nên click vào pet không làm mất focus cửa sổ đang dùng.
 
@@ -72,8 +76,10 @@ Bản release, 1 pet đang hoạt động: khoảng 4–6% của **một** nhân
 - [x] GĐ 6 — Nhiều pet + lưu cấu hình + khởi động cùng Windows
 - [x] GĐ 7 — Test, tối ưu, đóng gói
 - [x] GĐ 8 — Vẽ lại 6 pet (48x40), động tác mới, đi trên mép cửa sổ, bay
+- [x] GĐ 9 — Content-Security-Policy
+- [x] GĐ 10 — Đa màn hình
+- [x] GĐ 11 — Cho ăn, đuổi bắt
 
 ## Giới hạn hiện tại
 
-- Overlay chỉ phủ màn hình chính (chưa hỗ trợ đa màn hình).
-- Chưa đặt CSP (`csp: null`); hiện an toàn vì toàn bộ nội dung là file cục bộ và text người dùng chỉ được gán qua `textContent`.
+- Đa màn hình chỉ gộp các màn hình cùng hàng, cùng chiều cao và tỉ lệ DPI.

@@ -1,7 +1,7 @@
 import type { Stage } from "../core/stage";
 
 interface Particle {
-  kind: "dust" | "zzz" | "heart" | "star";
+  kind: "dust" | "zzz" | "heart" | "star" | "treat";
   x: number;
   y: number;
   vx: number;
@@ -12,11 +12,16 @@ interface Particle {
   /** Chỉ cho star: (x, y) là tâm quỹ đạo, phase là góc lúc age = 0. */
   phase?: number;
   radius?: number;
+  /** Chỉ cho treat: y của mặt đất nó rơi xuống. */
+  floor?: number;
 }
 
 const HEART = [".oo.oo.", "oppoppo", "oppppwo", ".opppo.", "..opo..", "...o..."];
 const Z = ["oooo", "..o.", ".o..", "oooo"];
 const STAR = ["..o..", ".oyo.", "oyyyo", ".oyo.", "..o.."];
+const TREAT = [".oooo.", "oyyoyo", "oyyyyo", "ooyyoo", ".oooo."];
+const TREAT_LIFE = 30;
+const TREAT_GRAVITY = 1400;
 const STAR_SPIN = 7; // rad/s
 
 /** Lightweight pixel-style particle system shared by all pets. */
@@ -63,6 +68,23 @@ export class Effects {
     }
   }
 
+  /** A treat dropping from the top of the screen at `x` onto the floor `floor`. */
+  dropTreat(x: number, floor: number, size: number): void {
+    this.particles.push({ kind: "treat", x, y: 0, vx: 0, vy: 0, age: 0, life: TREAT_LIFE, size, floor });
+  }
+
+  get hasTreat(): boolean {
+    return this.particles.some((p) => p.kind === "treat");
+  }
+
+  get treatLanded(): boolean {
+    return this.particles.some((p) => p.kind === "treat" && p.y >= (p.floor ?? 0));
+  }
+
+  eatTreat(): void {
+    this.particles = this.particles.filter((p) => p.kind !== "treat");
+  }
+
   get active(): boolean {
     return this.particles.length > 0;
   }
@@ -89,6 +111,13 @@ export class Effects {
       p.y += p.vy * dt;
       if (p.kind === "dust") p.vy += 60 * dt;
       if (p.kind === "zzz") p.vx = 12 * Math.cos(p.age * 3);
+      if (p.kind === "treat") {
+        const floor = p.floor ?? 0;
+        if (p.y >= floor) {
+          p.y = floor;
+          p.vy = 0;
+        } else p.vy += TREAT_GRAVITY * dt;
+      }
     }
     this.particles = this.particles.filter((p) => p.age < p.life);
   }
@@ -97,7 +126,8 @@ export class Effects {
     const { ctx } = stage;
     for (const p of this.particles) {
       const t = p.age / p.life;
-      ctx.globalAlpha = Math.max(0, 1 - t * t);
+      // bánh chỉ mờ dần ở 10% cuối đời
+      ctx.globalAlpha = p.kind === "treat" ? Math.min(1, (1 - t) * 10) : Math.max(0, 1 - t * t);
       if (p.kind === "dust") {
         ctx.fillStyle = "#d8cbb8";
         const s = Math.max(1, Math.round(p.size * (1 - t * 0.5)));
@@ -108,6 +138,8 @@ export class Effects {
         // dark drop shadow keeps the white Z readable on light and dark wallpapers
         drawPixels(ctx, Z, p.x + s, p.y + s, size, "#3a2340");
         drawPixels(ctx, Z, p.x, p.y, size, "#ffffff");
+      } else if (p.kind === "treat") {
+        drawPixels(ctx, TREAT, p.x, p.y, p.size);
       } else if (p.kind === "star") {
         const a = (p.phase ?? 0) + p.age * STAR_SPIN;
         const r = p.radius ?? 0;

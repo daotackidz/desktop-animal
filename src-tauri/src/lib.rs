@@ -21,16 +21,50 @@ struct CursorPos {
     y: f64,
 }
 
-/// Stretches the overlay over the primary monitor's work area (excluding the taskbar),
-/// so the bottom edge of the window is the "ground" pets walk on. No-op when already fitted.
+/// Work area of a monitor in physical pixels, with its DPI scale.
+fn monitor_area(monitor: &tauri::Monitor) -> (Rect, f64) {
+    let a = monitor.work_area();
+    let (x, y) = (a.position.x, a.position.y);
+    let rect = Rect {
+        left: x,
+        top: y,
+        right: x + a.size.width as i32,
+        bottom: y + a.size.height as i32,
+    };
+    (rect, monitor.scale_factor())
+}
+
+/// Vùng overlay phủ: work area màn hình chính, nối thêm các màn hình liền kề cùng hàng
+/// (cùng top, bottom, tỉ lệ DPI) để mặt đất liền một dải; các bố trí khác chỉ dùng màn hình chính.
+fn overlay_area(primary: (Rect, f64), monitors: &[(Rect, f64)]) -> Rect {
+    let (mut area, scale) = primary;
+    loop {
+        let next = monitors.iter().find(|(m, s)| {
+            *s == scale
+                && m.top == area.top
+                && m.bottom == area.bottom
+                && (m.left == area.right || m.right == area.left)
+        });
+        let Some((m, _)) = next else {
+            return area;
+        };
+        area.left = area.left.min(m.left);
+        area.right = area.right.max(m.right);
+    }
+}
+
+/// Stretches the overlay over the work area (excluding the taskbar) of the primary monitor
+/// and the monitors in line with it, so the bottom edge of the window is the "ground" pets
+/// walk on. No-op when already fitted.
 fn fit_overlay_to_work_area(window: &WebviewWindow) -> tauri::Result<()> {
-    let monitor = window
+    let primary = window
         .primary_monitor()?
         .or(window.current_monitor()?)
         .ok_or(tauri::Error::WindowNotFound)?;
-    let area = monitor.work_area();
-    let pos = PhysicalPosition::new(area.position.x, area.position.y);
-    let size = PhysicalSize::new(area.size.width, area.size.height);
+    let monitors: Vec<_> = window.available_monitors()?.iter().map(monitor_area).collect();
+    let area = overlay_area(monitor_area(&primary), &monitors);
+    let pos = PhysicalPosition::new(area.left, area.top);
+    let size = PhysicalSize::new((area.right - area.left) as u32, (area.bottom - area.top) as u32);
     if window.outer_position()? != pos {
         window.set_position(pos)?;
     }
@@ -307,11 +341,19 @@ fn show_settings(app: &AppHandle) {
     });
 }
 
+/// Thả một món ăn xuống overlay (menu khay hoặc chạy lại app với `--feed`).
+fn feed(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+        let _ = window.emit("feed", ());
+    }
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Cài đặt…", true, None::<&str>)?;
+    let feed_item = MenuItem::with_id(app, "feed", "Cho ăn", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &feed_item, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
@@ -329,6 +371,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             "settings" => show_settings(app),
+            "feed" => feed(app),
             "toggle" => {
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
                     if window.is_visible().unwrap_or(false) {
@@ -353,7 +396,13 @@ pub fn run() {
     tauri::Builder::default()
         // Must be registered first. Launching the app again (e.g. after autostart) opens
         // settings in the running instance instead of stacking a second overlay.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_settings(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|a| a == "--feed") {
+                feed(app);
+            } else {
+                show_settings(app);
+            }
+        }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             let window = app
@@ -407,6 +456,24 @@ mod tests {
             visible_edges(&windows),
             vec![(0, 50, 200), (150, 400, 200), (0, 400, 50), (300, 500, 20)]
         );
+    }
+
+    #[test]
+    fn overlay_spans_monitors_in_line() {
+        let main = rect(0, 0, 1920, 1032);
+        let right = rect(1920, 0, 3840, 1032);
+        let left = rect(-1280, 0, 0, 1032);
+        let taller = rect(-1920, 0, -1280, 1400);
+        let hidpi = rect(3840, 0, 5760, 1032);
+        let monitors = [
+            (main, 1.0),
+            (right, 1.0),
+            (hidpi, 1.5),
+            (taller, 1.0),
+            (left, 1.0),
+        ];
+        assert_eq!(overlay_area((main, 1.0), &monitors), rect(-1280, 0, 3840, 1032));
+        assert_eq!(overlay_area((main, 1.0), &[(main, 1.0)]), main);
     }
 
     #[test]

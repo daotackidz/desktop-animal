@@ -10,7 +10,7 @@ import type { AnyAnimationName, PetSpriteSet } from "../sprites/types";
 
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
-  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly";
+  | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek";
 /** States the random behavior loop can pick from. */
 type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly";
 
@@ -38,6 +38,7 @@ const STAR_PERIOD = 0.5;
 const TUMBLE_SPEED = 900; // ném nhanh hơn thế thì cuộn tròn lộn vòng
 const STEP_UP = 16; // mặt đỡ nhích lên trong khoảng này thì pet được nâng theo
 const EDGE_TURN_CHANCE = 0.4; // tới mép cửa sổ: quay đầu thay vì bước xuống
+const DROP_THROUGH = 6; // > TOLERANCE_PX của platforms.ts
 
 const ANIMATION: Record<PetState, AnyAnimationName> = {
   idle: "idle",
@@ -55,6 +56,7 @@ const ANIMATION: Record<PetState, AnyAnimationName> = {
   stretch: "stretch",
   dizzy: "dizzy",
   fly: "fly",
+  seek: "run",
 };
 
 /** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
@@ -85,6 +87,7 @@ const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = 
   dizzy: [["sit", 60], ["idle", 40]],
   happy: [["idle", 50], ["walk", 35], ["run", 15]],
   chase: [["sit", 60], ["idle", 40]],
+  seek: [["idle", 100]],
 };
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -121,6 +124,8 @@ export class Pet {
   private flyBaseY = 0;
   private flyHeight = 0;
   private flyWave = 0;
+  /** Món ăn đang chạy tới (chân pet phải ở cùng mặt đất y với nó mới ăn được). */
+  private food: Point | null = null;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -149,7 +154,7 @@ export class Pet {
   }
 
   /** Cỡ ô pixel của tim/sao/Zzz, theo chiều cao pet trên màn hình. */
-  private get fxSize(): number {
+  get fxSize(): number {
     return Math.max(1, Math.round(this.height / 30));
   }
 
@@ -187,7 +192,7 @@ export class Pet {
       : state === "chase" ? CHASE_DURATION
       : state === "dizzy" ? DIZZY_DURATION
       : state === "stretch" ? this.animLength("stretch")
-      : state === "fall" || state === "drag" ? Infinity
+      : state === "fall" || state === "drag" || state === "seek" ? Infinity
       : rand(...DURATION[state]);
     if (state === "fly") {
       this.flyBaseY = this.y;
@@ -265,6 +270,41 @@ export class Pet {
     this.emitHeart(effects);
   }
 
+  /** Tag: run away from the other pet, or after it when `chaser`. */
+  playTag(otherX: number, chaser: boolean, duration: number): void {
+    const toward = otherX >= this.centerX ? 1 : -1;
+    this.enter("run");
+    this.facing = chaser ? toward : toward === 1 ? -1 : 1;
+    this.stateDuration = duration;
+  }
+
+  /** A treat was dropped: run to it as soon as the pet is on the ground. */
+  goEat(food: Point): void {
+    this.food = food;
+  }
+
+  /** The treat is gone (eaten by another pet or expired). */
+  forgetFood(): void {
+    if (!this.food) return;
+    this.food = null;
+    if (this.state === "seek") this.enter("sit");
+  }
+
+  get hungry(): boolean {
+    return this.food !== null;
+  }
+
+  /** Standing at the treat, on the same surface. */
+  get atFood(): boolean {
+    const f = this.food;
+    return this.state === "seek" && f !== null && Math.abs(this.y + this.height - f.y) < 4 && Math.abs(this.centerX - f.x) < this.width * 0.2;
+  }
+
+  eat(): void {
+    this.food = null;
+    this.enter(this.has("eat") ? "eat" : "happy");
+  }
+
   get centerX(): number {
     return this.x + this.width / 2;
   }
@@ -308,8 +348,11 @@ export class Pet {
     }
     this.y = ground;
     const floorY = this.y + this.height;
+    if (this.food && this.state !== "seek" && this.state !== "dizzy") this.enter("seek");
 
-    if (this.state === "walk" || this.state === "run") {
+    if (this.state === "seek" && this.food) {
+      this.updateSeek(dt, effects, this.food, floorY, maxX);
+    } else if (this.state === "walk" || this.state === "run") {
       let x = this.x + this.facing * this.moveSpeed(this.state === "run") * dt;
       if (x <= 0 || x >= maxX) {
         x = clamp(x, 0, maxX);
@@ -400,6 +443,22 @@ export class Pet {
     this.y = floor - this.height;
     effects.dust(this.centerX, floor, 2);
     this.enter(this.nextState());
+  }
+
+  /** Run to the treat; standing right above it on a window edge, hop down through the edge. */
+  private updateSeek(dt: number, effects: Effects, food: Point, floorY: number, maxX: number): void {
+    const dx = food.x - this.centerX;
+    if (Math.abs(floorY - food.y) >= 4 && Math.abs(dx) < this.width * 0.5) {
+      // xuống quá dung sai của floorBelow để cú rơi bỏ qua mép đang đứng
+      this.y += DROP_THROUGH;
+      this.vx = this.vy = 0;
+      this.enter("fall");
+      return;
+    }
+    this.facing = dx >= 0 ? 1 : -1;
+    const step = Math.min(Math.abs(dx), this.moveSpeed(true) * dt);
+    this.x = clamp(this.x + this.facing * step, 0, maxX);
+    if (step > 0.5) this.runDust(dt, effects, floorY);
   }
 
   private runDust(dt: number, effects: Effects, floorY: number): void {
