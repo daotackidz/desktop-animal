@@ -18,7 +18,7 @@ export class PetManager {
   private readonly lastGreet = new Map<string, number>();
   private prevRects: Rect[] = [];
   private prevFrames: string[] = [];
-  private prevFx = false;
+  private prevFx: string | null = "";
   readonly effects = new Effects();
 
   constructor(private readonly stage: Stage) {}
@@ -109,9 +109,9 @@ export class PetManager {
     const fx = this.effects.bounds();
     if (fx) rects.push(fx);
 
+    const fxKey = this.effects.renderKey;
     const changed =
-      fx !== null ||
-      this.prevFx ||
+      fxKey !== this.prevFx ||
       frames.length !== this.prevFrames.length ||
       frames.some((f, i) => f !== this.prevFrames[i]);
     if (!changed) return;
@@ -123,13 +123,13 @@ export class PetManager {
     this.draw();
     this.prevRects = rects;
     this.prevFrames = frames;
-    this.prevFx = fx !== null;
+    this.prevFx = fxKey;
   }
 
   /** Forget what was drawn (after the canvas was resized/cleared). */
   invalidate(): void {
     this.prevFrames = [];
-    this.prevFx = true;
+    this.prevFx = null;
   }
 
   /** Topmost pet under the point (pets drawn later are on top). */

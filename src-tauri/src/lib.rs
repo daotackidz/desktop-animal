@@ -10,9 +10,9 @@ use tauri::{
 
 const OVERLAY_LABEL: &str = "overlay";
 const SETTINGS_LABEL: &str = "settings";
-const CURSOR_POLL_INTERVAL: Duration = Duration::from_millis(16);
+const CURSOR_POLL_INTERVAL: Duration = Duration::from_millis(33);
 /// Re-check the work area about once per second (in cursor-poll ticks).
-const WORK_AREA_CHECK_TICKS: u32 = 60;
+const WORK_AREA_CHECK_TICKS: u32 = 30;
 
 /// Cursor position relative to the overlay window, in CSS (logical) pixels.
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -74,6 +74,20 @@ fn fit_overlay_to_work_area(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Cursor position in physical pixels. Gọi thẳng Win32 vì `AppHandle::cursor_position`
+/// phải đi vòng qua vòng lặp sự kiện, đánh thức luồng chính mỗi lần đọc.
+#[cfg(windows)]
+fn cursor_position(_app: &AppHandle) -> Option<PhysicalPosition<f64>> {
+    use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
+    let mut p = POINT { x: 0, y: 0 };
+    (unsafe { GetCursorPos(&mut p) } != 0).then(|| PhysicalPosition::new(p.x as f64, p.y as f64))
+}
+
+#[cfg(not(windows))]
+fn cursor_position(app: &AppHandle) -> Option<PhysicalPosition<f64>> {
+    app.cursor_position().ok()
+}
+
 /// Streams the global cursor position to the overlay so the frontend can hit-test pets
 /// and toggle click-through only while the cursor hovers a pet. Also re-fits the overlay
 /// periodically to follow resolution / taskbar changes.
@@ -94,7 +108,7 @@ fn spawn_cursor_tracker(app: AppHandle) {
                 geometry = window.inner_position().ok().zip(window.scale_factor().ok());
             }
             ticks = ticks.wrapping_add(1);
-            let (Some((origin, scale)), Ok(cursor)) = (geometry, app.cursor_position()) else {
+            let (Some((origin, scale)), Some(cursor)) = (geometry, cursor_position(&app)) else {
                 continue;
             };
             let pos = CursorPos {

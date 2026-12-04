@@ -122,18 +122,28 @@ export class Effects {
     this.particles = this.particles.filter((p) => p.age < p.life);
   }
 
+  /** Changes only when some particle moved a whole pixel cell, faded visibly or grew; otherwise no repaint is needed. */
+  get renderKey(): string {
+    return this.particles
+      .map((p) => {
+        const cell = Math.max(1, Math.round(p.kind === "zzz" ? zzzSize(p) : p.size));
+        const spin = p.kind === "star" ? Math.round(p.age * STAR_SPIN * 3) : 0;
+        return `${p.kind}${Math.round(p.x / cell)},${Math.round(p.y / cell)},${cell},${Math.round(alpha(p) * 8)},${spin}`;
+      })
+      .join("|");
+  }
+
   draw(stage: Stage): void {
     const { ctx } = stage;
     for (const p of this.particles) {
       const t = p.age / p.life;
-      // bánh chỉ mờ dần ở 10% cuối đời
-      ctx.globalAlpha = p.kind === "treat" ? Math.min(1, (1 - t) * 10) : Math.max(0, 1 - t * t);
+      ctx.globalAlpha = alpha(p);
       if (p.kind === "dust") {
         ctx.fillStyle = "#d8cbb8";
         const s = Math.max(1, Math.round(p.size * (1 - t * 0.5)));
         ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
       } else if (p.kind === "zzz") {
-        const size = p.size * (1 + t * 0.5);
+        const size = zzzSize(p);
         const s = Math.max(1, Math.round(size));
         // dark drop shadow keeps the white Z readable on light and dark wallpapers
         drawPixels(ctx, Z, p.x + s, p.y + s, size, "#3a2340");
@@ -150,6 +160,16 @@ export class Effects {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+function alpha(p: Particle): number {
+  const t = p.age / p.life;
+  // bánh chỉ mờ dần ở 10% cuối đời
+  return p.kind === "treat" ? Math.min(1, (1 - t) * 10) : Math.max(0, 1 - t * t);
+}
+
+function zzzSize(p: Particle): number {
+  return p.size * (1 + (p.age / p.life) * 0.5);
 }
 
 const COLORS: Record<string, string> = { o: "#3a2340", p: "#ff6b8b", w: "#ffffff", y: "#ffd84a" };

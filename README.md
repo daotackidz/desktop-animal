@@ -47,15 +47,16 @@ Overlay không chiếm focus, nên click vào pet không làm mất focus cửa 
 
 ## Hiệu năng
 
-Overlay chạy 30 khung hình/giây và chỉ vẽ lại khi pet thay đổi, chỉ xóa vùng quanh pet thay vì cả màn hình. Cửa sổ Cài đặt chỉ được tạo khi mở và bị hủy khi đóng.
-Bản release, 1 pet đang hoạt động: khoảng 4–6% của **một** nhân CPU (lúc đầu là ~51%), ~170 MB bộ nhớ riêng (phần lớn là WebView2).
+Overlay chạy 30 bước/giây bằng `setTimeout` (không dùng `requestAnimationFrame`, vốn đánh thức renderer mỗi vsync) và chỉ vẽ lại khi hình trên màn hình thật sự đổi: pet bám lưới pixel của sprite nên đi chậm chỉ vẽ lại khi nhích đủ một ô, hiệu ứng chỉ vẽ lại khi hạt nhích đủ một ô hoặc mờ đi rõ. Chỉ xóa vùng quanh pet thay vì cả màn hình. Cửa sổ Cài đặt chỉ được tạo khi mở và bị hủy khi đóng.
+
+Bản release, 1 pet, overlay phủ 2 màn hình 1920x1080: khoảng 4–7% của **một** nhân CPU (trước GĐ 12 là ~20%), ~220 MB bộ nhớ riêng (gần như toàn bộ là WebView2; GPU process là phần CPU lớn nhất còn lại).
 
 ## Kiến trúc
 
 | Phần | File | Vai trò |
 |---|---|---|
 | Overlay window | `src-tauri/src/lib.rs` | Cửa sổ trong suốt, luôn trên cùng, không chiếm focus, phủ work area (chừa taskbar, tự khớp lại khi đổi độ phân giải); tray menu; cửa sổ Cài đặt tạo khi cần; single-instance; autostart |
-| Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust gửi vị trí chuột toàn cục (~60Hz) qua event `cursor-pos` |
+| Cursor tracker | `src-tauri/src/lib.rs` | Thread Rust đọc vị trí chuột toàn cục (`GetCursorPos`, ~30Hz) và gửi qua event `cursor-pos` khi đổi |
 | Click-through | `src/core/clickThrough.ts` | Hit-test pet; chỉ bắt chuột khi con trỏ nằm trên pet, còn lại click xuyên qua |
 | Platforms | `src-tauri/src/lib.rs`, `src/core/platforms.ts` | Thread Rust liệt kê mép trên các cửa sổ nhìn thấy (bỏ phần bị che), gửi qua event `platforms`; `floorBelow()` tìm mặt đỡ dưới chân pet |
 | Stage | `src/core/stage.ts` | Canvas toàn màn hình, xử lý DPI |
@@ -79,6 +80,7 @@ Bản release, 1 pet đang hoạt động: khoảng 4–6% của **một** nhân
 - [x] GĐ 9 — Content-Security-Policy
 - [x] GĐ 10 — Đa màn hình
 - [x] GĐ 11 — Cho ăn, đuổi bắt
+- [x] GĐ 12 — Giảm CPU (~20% → 4–7% một nhân)
 
 ## Giới hạn hiện tại
 

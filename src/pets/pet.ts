@@ -510,12 +510,17 @@ export class Pet {
   /** Changes whenever the pet would look different on screen. */
   get renderKey(): string {
     const { body, accent } = this.config.colors;
-    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${Math.round(this.x)}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
+    return `${this.config.kind}|${this.animator.name}|${this.animator.frameIndex}|${this.drawX}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
+  }
+
+  /** x khi vẽ, bám lưới pixel của sprite: đi chậm thì chỉ vẽ lại khi nhích đủ một ô. */
+  private get drawX(): number {
+    return Math.round(this.x / this.scale) * this.scale;
   }
 
   /** Screen area the sprite image is drawn into. */
   get drawRect(): Rect {
-    const x = Math.round(this.x);
+    const x = this.drawX;
     const y = Math.round(this.y);
     if (this.squash === 0) return { x, y, width: this.width, height: this.height };
     // neo ở đáy giữa sprite; làm tròn ra ngoài để dirty-rect phủ hết vùng vẽ

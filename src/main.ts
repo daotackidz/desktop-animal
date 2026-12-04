@@ -20,11 +20,11 @@ window.addEventListener("resize", () => pets.invalidate());
 const FRAME_INTERVAL_MS = 1000 / 30;
 
 let last = performance.now();
-function frame(now: number) {
+// setTimeout thay cho requestAnimationFrame: rAF đánh thức renderer mỗi vsync (60 lần/s) dù chỉ vẽ 30.
+function frame() {
   // Schedule first so one bad frame can't stop the loop for good.
-  requestAnimationFrame(frame);
-  // small tolerance so a 60 Hz display reliably ticks every 2nd vsync
-  if (now - last < FRAME_INTERVAL_MS - 4) return;
+  setTimeout(frame, FRAME_INTERVAL_MS);
+  const now = performance.now();
   // Clamp dt so a backgrounded/suspended webview doesn't teleport pets on resume.
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
@@ -37,4 +37,4 @@ function frame(now: number) {
 clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
-requestAnimationFrame(frame);
+frame();
