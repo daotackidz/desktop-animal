@@ -35,7 +35,11 @@ export function attachPetPointer(canvas: HTMLCanvasElement, manager: PetManager,
     if (e.button !== 0) return;
     const p = point(e);
     const pet = manager.petAt(p);
-    if (!pet) return;
+    if (!pet) {
+      const owner = manager.effects.bubbleAt(p);
+      if (owner) manager.speech.bubbleClicked(owner);
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     press = { pet, start: p, dragging: false, history: [{ p, t: e.timeStamp }] };
   });

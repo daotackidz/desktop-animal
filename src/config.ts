@@ -25,7 +25,17 @@ export interface AppConfig {
   pets: PetConfig[];
   /** Mức sôi động của các tương tác giữa pet: 0 ít, 1 vừa, 2 nhiều. */
   liveliness: number;
+  /** Cho pet nói chuyện (bong bóng chữ). Tắt thì vẫn còn bong bóng ký hiệu. */
+  talk: boolean;
+  talkLang: TalkLang;
+  /** Nhắc nghỉ mắt, uống nước, vận động. */
+  reminders: boolean;
+  /** Mỗi ngày tải thêm câu tiếng Anh từ Internet. */
+  onlineLines: boolean;
 }
+
+export type TalkLang = "vi" | "en" | "mix";
+export const TALK_LANGS: readonly TalkLang[] = ["vi", "en", "mix"];
 
 export const LIMITS = {
   scale: { min: 1, max: 4, default: 1 },
@@ -70,7 +80,18 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK };
+}
+
+const DEFAULT_TALK = { talk: true, talkLang: "vi" as TalkLang, reminders: false, onlineLines: false };
+
+function sanitizeTalk(raw: Partial<AppConfig>): Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines"> {
+  return {
+    talk: typeof raw.talk === "boolean" ? raw.talk : DEFAULT_TALK.talk,
+    talkLang: TALK_LANGS.includes(raw.talkLang as TalkLang) ? (raw.talkLang as TalkLang) : DEFAULT_TALK.talkLang,
+    reminders: raw.reminders === true,
+    onlineLines: raw.onlineLines === true,
+  };
 }
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
@@ -99,7 +120,11 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     });
   }
   const { min, max, default: fallback } = LIMITS.liveliness;
-  return { pets: clean, liveliness: Math.round(clamp((raw as AppConfig).liveliness, min, max, fallback)) };
+  return {
+    pets: clean,
+    liveliness: Math.round(clamp((raw as AppConfig).liveliness, min, max, fallback)),
+    ...sanitizeTalk(raw as AppConfig),
+  };
 }
 
 export function loadConfig(): AppConfig {

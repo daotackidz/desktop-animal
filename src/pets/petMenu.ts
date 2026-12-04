@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { loadConfig, saveConfig, SELECT_PET_KEY } from "../config";
 import { SPRITE_SETS } from "../sprites/registry";
+import { MOOD_LABELS } from "./phrases";
 import type { Pet } from "./pet";
 import type { PetManager } from "./petManager";
 
@@ -9,13 +10,18 @@ import type { PetManager } from "./petManager";
 export async function openPetMenu(pet: Pet, manager: PetManager): Promise<void> {
   const sleeping = pet.state === "sleep" || pet.state === "lie";
   const chasing = pet.state === "chase";
+  const silenced = manager.speech.isSilenced(pet);
   const menu = await Menu.new({
     items: [
       { text: pet.config.name.trim() || SPRITE_SETS[pet.config.kind].name, enabled: false },
+      { text: `Tâm trạng: ${MOOD_LABELS[pet.moodName]}`, enabled: false },
       { item: "Separator" },
       { text: "Cho ăn", action: () => manager.feedPet(pet) },
       { text: sleeping ? "Thức dậy" : "Đi ngủ", action: () => pet.toggleSleep() },
       { text: chasing ? "Thôi chạy theo chuột" : "Chạy theo chuột", action: () => pet.toggleChase() },
+      { item: "Separator" },
+      { text: "Nói gì đi!", action: () => manager.speech.sayNow(pet) },
+      { text: silenced ? "Cho nói lại" : "Im lặng 10 phút", action: () => manager.speech.setSilenced(pet, !silenced) },
       { item: "Separator" },
       { text: "Ẩn con này", action: () => hidePet(pet.id) },
       { text: "Cài đặt con này…", action: () => openSettings(pet.id) },

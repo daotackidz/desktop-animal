@@ -44,6 +44,7 @@ pets.sync(loadConfig());
 onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
 
 attachPetPointer(stage.canvas, pets, clickThrough);
+window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.
 window.addEventListener("resize", () => {
   pets.invalidate();

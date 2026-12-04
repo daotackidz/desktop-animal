@@ -2,16 +2,22 @@ import type { PetConfig } from "../config";
 import type { Point, Rect } from "../core/clickThrough";
 import { floorBelow, wallAhead, wallStillThere, type Wall } from "../core/platforms";
 import type { Stage } from "../core/stage";
-import type { Effects } from "../effects/effects";
+import type { BubbleAnchor, BubbleStyle, Effects } from "../effects/effects";
 import { Animator } from "../sprites/animator";
 import { SPRITE_SETS } from "../sprites/registry";
 import { frameBounds, frameId, spriteCache } from "../sprites/spriteCache";
 import type { AnyAnimationName, Frame, PetSpriteSet } from "../sprites/types";
+import { Mood } from "./mood";
+import type { MoodName } from "./phrases";
 
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
   | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb"
   | "yawn" | "groom" | "dig" | "spin" | "approach" | "ride";
+/** Việc pet vừa gặp, PetManager đọc mỗi frame để cập nhật tâm trạng và lời thoại. */
+export type PetEvent =
+  | "pat" | "sulk" | "eat" | "lostFood" | "nibble" | "thrown" | "landed" | "dizzy" | "drag" | "dragSleeping"
+  | "woken" | "wakeUp" | "summon" | "climb" | "chase";
 /** States the random behavior loop can pick from. */
 type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin";
 
@@ -52,6 +58,19 @@ const DIG_DUST_PERIOD = 0.15;
 const SPIN_FLIP = 0.2; // đuổi đuôi: lật hướng mỗi chừng này giây
 const SPIN_DIZZY = 1;
 const TAIL_CHASERS = new Set(["dog", "cat", "dragon"]);
+const SULK_CHANCE = 0.3; // đang khó chịu mà bị vuốt: quay lưng thay vì vui
+const HOP_CHANCE: Partial<Record<MoodName, number>> = { happy: 0.3, excited: 0.5 };
+const HOP_SPEED = 300;
+const HUNGRY_RUSH = 1.15;
+/** Hệ số nhân trọng số bảng NEXT theo tâm trạng (kẹp 0,5–2 nên state nào cũng còn cơ hội). */
+const MOOD_WEIGHTS: Partial<Record<MoodName, Partial<Record<AutoState, number>>>> = {
+  bored: { walk: 1.5, dig: 1.5, spin: 1.5, sit: 0.7 },
+  tired: { sleep: 2, run: 0.5, fly: 0.5 },
+  hungry: { eat: 1.5 },
+  happy: { play: 1.5, run: 1.3 },
+  excited: { run: 1.5, spin: 1.5 },
+  annoyed: { groom: 1.5 },
+};
 /** Dáng đứng trên mặt đỡ; đổi qua lại giữa chúng thì giữ nguyên tâm phần hình nhìn thấy. */
 const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig"]);
 
@@ -175,6 +194,14 @@ export class Pet {
   private yawnPending = false;
   /** Chân đang ở mặt đất (taskbar), không phải mép cửa sổ. */
   private onFloor = false;
+  mood = new Mood();
+  events: PetEvent[] = [];
+  /** Bị ném mạnh, chưa tiếp đất. */
+  private thrown = false;
+  /** Số cú nhảy cẫng còn lại. */
+  private hops = 0;
+  /** Vị trí bong bóng so với (x, y) của pet lúc nói, để bong bóng đi theo. */
+  private bubbleOffset: BubbleAnchor | null = null;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -194,7 +221,9 @@ export class Pet {
     this.vx = this.vy = 0;
     this.food = null;
     this.spawning = true;
+    this.hops = 0;
     this.enter("fall");
+    this.events.push("summon");
   }
 
   get id(): string {
@@ -246,6 +275,7 @@ export class Pet {
     }
     if (state !== "climb") this.climbWall = null;
     const from = this.state;
+    if (state === "dizzy") this.events.push("dizzy");
     this.state = state;
     this.stateTime = 0;
     this.effectTimer = 0;
@@ -256,7 +286,8 @@ export class Pet {
       : state === "stretch" || state === "yawn" ? this.animLength(state)
       : state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" ? Infinity
       : rand(...DURATION[state]);
-    this.yawnPending = state === "sit" && !this.engaged && this.stateDuration > YAWN_AFTER && this.has("yawn") && Math.random() < YAWN_CHANCE;
+    const yawnChance = YAWN_CHANCE * (this.mood.name === "tired" ? 2 : 1);
+    this.yawnPending = state === "sit" && !this.engaged && this.stateDuration > YAWN_AFTER && this.has("yawn") && Math.random() < yawnChance;
     if (state === "fly") {
       this.flyBaseY = this.y;
       this.flyHeight = rand(1, 2.5) * this.height;
@@ -310,8 +341,11 @@ export class Pet {
     if ((this.state === "sleep" || this.state === "lie") && this.has("stretch")) return "stretch";
     if (this.state === "spin") return this.has("dizzy") ? "dizzy" : "idle";
     const from = this.state as keyof typeof NEXT;
+    const weights = MOOD_WEIGHTS[this.mood.name] ?? {};
     const next = pickWeighted(
-      NEXT[from].filter(([s]) => this.has(s) && (s !== "spin" || TAIL_CHASERS.has(this.config.kind)) && (s !== "dig" || this.onFloor)),
+      NEXT[from]
+        .filter(([s]) => this.has(s) && (s !== "spin" || TAIL_CHASERS.has(this.config.kind)) && (s !== "dig" || this.onFloor))
+        .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1)]),
     );
     return next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
   }
@@ -325,6 +359,8 @@ export class Pet {
   /** Pick the pet up by the scruff: the top of its drag pose snaps under the cursor. */
   startDrag(p: Point): void {
     this.interrupt();
+    this.events.push(this.state === "sleep" || this.state === "lie" ? "dragSleeping" : "drag");
+    this.hops = 0;
     this.enter("drag");
     this.vx = this.vy = 0;
     this.squashAmp = 0;
@@ -345,21 +381,32 @@ export class Pet {
     this.vy = clamp(velocity.y, -MAX_THROW_SPEED, MAX_THROW_SPEED);
     if (Math.abs(this.vx) > 30) this.facing = this.vx > 0 ? 1 : -1;
     this.enter("fall");
-    if (Math.hypot(this.vx, this.vy) > TUMBLE_SPEED && this.sprites.animations.tumble) this.animator.play("tumble");
+    this.thrown = Math.hypot(this.vx, this.vy) > TUMBLE_SPEED;
+    if (this.thrown) this.events.push("thrown");
+    if (this.thrown && this.sprites.animations.tumble) this.animator.play("tumble");
   }
 
   /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
   pat(effects: Effects): void {
     if (this.busy) return;
     this.interrupt();
+    if (this.state !== "chase" && this.mood.annoyed >= 50 && Math.random() < SULK_CHANCE) {
+      // giận dỗi: quay lưng ngồi một lúc
+      this.facing = this.facing === 1 ? -1 : 1;
+      this.enter("sit");
+      this.events.push("sulk");
+      return;
+    }
     if (this.state !== "chase") this.enter("happy");
     this.emitHeart(effects);
+    this.events.push("pat");
   }
 
   /** Double-click: follow the cursor along the ground for a while; again to stop. */
   toggleChase(): void {
     if (this.busy) return;
     this.interrupt();
+    if (this.state !== "chase") this.events.push("chase");
     this.enter(this.state === "chase" ? "idle" : "chase");
   }
 
@@ -367,8 +414,10 @@ export class Pet {
   toggleSleep(): void {
     if (this.busy) return;
     this.interrupt();
-    if (this.state === "sleep" || this.state === "lie") this.enter(this.has("stretch") ? "stretch" : "idle");
-    else this.enter("sleep");
+    if (this.state === "sleep" || this.state === "lie") {
+      this.events.push("woken");
+      this.enter(this.has("stretch") ? "stretch" : "idle");
+    } else this.enter("sleep");
   }
 
   /** Free to react to another pet (awake, on the ground, not busy with the user). */
@@ -401,7 +450,9 @@ export class Pet {
   forgetFood(): void {
     if (!this.food) return;
     this.food = null;
-    if (this.state === "seek") this.enter("sit");
+    if (this.state !== "seek") return;
+    this.events.push("lostFood");
+    this.enter("sit");
   }
 
   get hungry(): boolean {
@@ -416,6 +467,7 @@ export class Pet {
 
   eat(): void {
     this.food = null;
+    this.events.push("eat");
     this.enter(this.has("eat") ? "eat" : "happy");
   }
 
@@ -499,10 +551,28 @@ export class Pet {
     return this.state === "ride" && this.stateTime >= this.hopTime;
   }
 
-  /** Bong bóng biểu cảm trên đầu; mỗi pet chỉ một cái. */
-  say(effects: Effects, text: string, life = 1.2): void {
+  /** Bong bóng biểu cảm trên đầu, đi theo pet; mỗi pet chỉ một cái. */
+  say(effects: Effects, text: string, life = 1.2, style?: BubbleStyle): void {
+    const at = this.bubbleAnchor;
+    this.bubbleOffset = { x: at.x - this.x, top: at.top - this.y, bottom: at.bottom - this.y };
+    effects.bubble(this.id, at, text, this.fxSize, life, style);
+  }
+
+  get bubbleAnchor(): BubbleAnchor {
     const b = this.visibleBounds;
-    effects.bubble(this.id, b.x + b.width / 2, b.y - 2, text, this.fxSize, life);
+    return { x: b.x + b.width / 2, top: b.y - 2, bottom: b.y + b.height };
+  }
+
+  /** Nói được: không đang rơi, bị kéo, leo dở hay nhảy lên lưng. */
+  get canTalk(): boolean {
+    if (this.state === "climb") return this.clinging;
+    if (this.state === "ride") return this.riding;
+    return this.state !== "fall" && this.state !== "drag";
+  }
+
+  /** Tâm trạng trội; chóng mặt theo state. */
+  get moodName(): MoodName {
+    return this.state === "dizzy" ? "dizzy" : this.mood.name;
   }
 
   private emitHeart(effects: Effects): void {
@@ -530,6 +600,8 @@ export class Pet {
     if (!this.clinging) this.animator.update(dt);
     this.stateTime += dt;
     this.updateSquash(dt);
+    const off = this.bubbleOffset;
+    if (off) effects.moveBubble(this.id, { x: this.x + off.x, top: this.y + off.top, bottom: this.y + off.bottom });
     if (this.state === "drag") return;
 
     const maxX = Math.max(0, stage.width - this.width);
@@ -605,7 +677,21 @@ export class Pet {
       effects.stars(b.x + b.width / 2, b.y + 2 * this.scale, b.width * 0.35, this.fxSize, STAR_PERIOD + 0.1, this.stateTime);
     }
 
-    if (this.stateTime >= this.stateDuration) this.enter(this.nextState());
+    if (this.stateTime >= this.stateDuration) this.enter(this.afterState());
+  }
+
+  /** Chọn state kế tiếp và báo các việc đi kèm (tự gặm, tự dậy, nhảy cẫng). */
+  private afterState(): PetState {
+    const from = this.state;
+    if (from === "happy" && !this.engaged && this.onFloor && Math.random() < (HOP_CHANCE[this.mood.name] ?? 0)) {
+      this.hops = 1;
+      this.leap(0, -HOP_SPEED);
+      return "fall";
+    }
+    const next = this.nextState();
+    if (next === "eat" && !this.engaged) this.events.push("nibble");
+    if ((from === "sleep" || from === "lie") && next !== "sleep" && next !== "lie") this.events.push("wakeUp");
+    return next;
   }
 
   private updateFall(dt: number, stage: Stage, effects: Effects, maxX: number): void {
@@ -638,6 +724,13 @@ export class Pet {
       this.vx = this.vy = 0;
       const dizzy = this.dizzyPending && this.has("dizzy");
       this.spawning = this.dizzyPending = false;
+      if (this.thrown && !dizzy) this.events.push("landed");
+      this.thrown = false;
+      if (this.hops > 0 && !dizzy && !this.engaged) {
+        this.hops--;
+        this.leap(0, -HOP_SPEED);
+        return;
+      }
       this.enter(dizzy ? "dizzy" : "idle");
     }
   }
@@ -698,7 +791,10 @@ export class Pet {
     }
     if (!this.clinging) {
       this.y = Math.max(this.climbTop, this.y - CLIMB_SPEED * this.sizeFactor * dt);
-      if (this.clinging) this.stateDuration = this.stateTime + rand(...CLIMB_HOLD);
+      if (this.clinging) {
+        this.stateDuration = this.stateTime + rand(...CLIMB_HOLD);
+        this.events.push("climb");
+      }
     }
     if (wall?.over && this.clinging && !this.food) {
       // lên tới đỉnh: trèo qua mép, đứng lên trên cửa sổ rồi đi tiếp
@@ -726,7 +822,8 @@ export class Pet {
       return;
     }
     this.facing = dx >= 0 ? 1 : -1;
-    const step = Math.min(Math.abs(dx), this.moveSpeed(true) * dt);
+    const rush = this.mood.name === "hungry" ? HUNGRY_RUSH : 1;
+    const step = Math.min(Math.abs(dx), this.moveSpeed(true) * rush * dt);
     this.x = clamp(this.x + this.facing * step, 0, maxX);
     if (step > 0.5) this.runDust(dt, effects, floorY);
   }

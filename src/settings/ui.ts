@@ -1,4 +1,4 @@
-import { LIMITS, type PetConfig } from "../config";
+import { LIMITS, TALK_LANGS, type AppConfig, type PetConfig, type TalkLang } from "../config";
 import { PET_KINDS, SPRITE_SETS } from "../sprites/registry";
 import type { AnimationName, PetColors, PetKind } from "../sprites/types";
 import { mountPreview } from "./preview";
@@ -18,7 +18,10 @@ export interface SettingsActions {
   setScale(pet: PetConfig, scale: number): void;
   setSpeed(pet: PetConfig, speed: number): void;
   setLiveliness(level: number): void;
+  setTalk(patch: Partial<TalkOptions>): void;
 }
+
+export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
 
 type Child = Node | string | false | null | undefined;
 
@@ -56,6 +59,7 @@ const PREVIEW_STEP_MS = 2500;
 const THUMB_PIXEL = 1;
 const FULL_TITLE = `Tối đa ${LIMITS.maxPets} thú cưng`;
 const LIVELINESS_LABELS = ["Ít", "Vừa", "Nhiều"];
+const TALK_LANG_LABELS: Record<TalkLang, string> = { vi: "Tiếng Việt", en: "English", mix: "Trộn" };
 
 /** DOM for the settings window. Methods rebuild their region; controls only call back into `actions`. */
 export class SettingsUi {
@@ -135,11 +139,34 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number): void {
+  renderGeneral(liveliness: number, talk: TalkOptions): void {
     const { min, max } = LIMITS.liveliness;
+    const lang = h(
+      "select",
+      { disabled: !talk.talk },
+      ...TALK_LANGS.map((l) => h("option", { value: l, textContent: TALK_LANG_LABELS[l], selected: l === talk.talkLang })),
+    );
+    lang.addEventListener("change", () => this.actions.setTalk({ talkLang: lang.value as TalkLang }));
+    const viOnly = talk.talkLang === "vi";
     this.generalEl.replaceChildren(
       this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
+      this.toggle("Cho pet nói chuyện", talk.talk, (on) => this.actions.setTalk({ talk: on })),
+      this.field("Ngôn ngữ lời thoại", lang),
+      this.toggle("Nhắc nghỉ ngơi, uống nước", talk.reminders, (on) => this.actions.setTalk({ reminders: on })),
+      this.toggle("Lấy thêm câu nói từ Internet", talk.onlineLines, (on) => this.actions.setTalk({ onlineLines: on }), viOnly),
+      h("p", {
+        className: "hint",
+        textContent: viOnly
+          ? "Chỉ có câu tiếng Anh: chọn English hoặc Trộn để dùng."
+          : "Mỗi ngày tải tối đa một lần câu đùa và lời khuyên tiếng Anh từ jokeapi.dev và adviceslip.com. Không gửi dữ liệu của bạn.",
+      }),
     );
+  }
+
+  private toggle(label: string, checked: boolean, onChange: (on: boolean) => void, disabled = false): HTMLElement {
+    const input = h("input", { type: "checkbox", checked, disabled });
+    input.addEventListener("change", () => onChange(input.checked));
+    return h("label", { className: disabled ? "toggle disabled" : "toggle" }, input, label);
   }
 
   /** Toast "Đã xóa … · Hoàn tác"; `null` hides it. */

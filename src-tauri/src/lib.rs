@@ -1,3 +1,5 @@
+mod phrases;
+
 use std::{thread, time::Duration};
 
 use serde::Serialize;
@@ -518,7 +520,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![open_settings])
+        .invoke_handler(tauri::generate_handler![open_settings, phrases::fetch_phrases])
         .setup(|app| {
             let window = app
                 .get_webview_window(OVERLAY_LABEL)

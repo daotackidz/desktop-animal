@@ -5,6 +5,8 @@ import type { Stage } from "../core/stage";
 import { Effects } from "../effects/effects";
 import { spriteCache } from "../sprites/spriteCache";
 import { GRAVITY, Pet } from "./pet";
+import { CALLS } from "./phrases";
+import { SpeechDirector } from "./speech";
 
 const GREET_COOLDOWN = 30; // s
 /** Not every encounter turns into a greeting; failed rolls still start the cooldown. */
@@ -38,7 +40,8 @@ const RIDE_REACH = 200;
 const RIDE_TIME: [number, number] = [4, 7];
 const RIDERS = new Set(["bird", "hamster"]);
 const BUTTERFLY_LIFE = 15;
-const CALLS: Record<string, string> = { dog: "Gâu!", cat: "Meo~", bird: "Chíp!", rabbit: "Hí!", hamster: "Chít!", dragon: "Grào!" };
+const TALK_AFTER_GREET = 0.4;
+const ANNOYED_GREET = 0.5; // đang khó chịu thì ít chào nhau hơn
 
 type InteractionKind = "leapfrog" | "groom" | "ride" | "butterfly";
 
@@ -81,12 +84,16 @@ export class PetManager {
   private level: number = LIMITS.liveliness.default;
   /** Lần vẽ trước của từng pet: renderKey và vùng đã vẽ. */
   private drawn = new Map<Pet, { key: string; rect: Rect }>();
-  private prevFxRects: Rect[] = [];
-  private prevFx: string | null = "";
+  /** Vùng hiệu ứng đã vẽ: khóa → vùng. */
+  private drawnFx = new Map<string, Rect>();
   private hiddenIds = new Set<string>();
-  readonly effects = new Effects();
+  readonly effects: Effects;
+  readonly speech: SpeechDirector;
 
-  constructor(private readonly stage: Stage) {}
+  constructor(private readonly stage: Stage) {
+    this.effects = new Effects(stage);
+    this.speech = new SpeechDirector(this.effects);
+  }
 
   /**
    * Add new pets, update edited ones in place, remove deleted ones. Hidden pets are not on screen;
@@ -108,6 +115,11 @@ export class PetManager {
     this.hiddenIds = new Set(config.pets.filter((cfg) => cfg.hidden).map((cfg) => cfg.id));
     spriteCache.prune(visible.map((p) => p.colors));
     this.level = config.liveliness;
+    for (const pet of this.pets) this.speech.adopt(pet);
+    this.speech.configure(
+      { talk: config.talk, lang: config.talkLang, reminders: config.reminders, online: config.onlineLines, level: config.liveliness },
+      config.pets.map((p) => p.id),
+    );
     if (this.butterflyAt === Infinity) this.scheduleButterfly();
     // pet bị ẩn hoặc xóa giữa chừng: hủy như khi bị kéo
     for (const ix of [...this.interactions]) {
@@ -130,6 +142,7 @@ export class PetManager {
     this.socialize();
     this.feeding();
     this.interact(dt);
+    this.speech.update(dt, this.clock, this.pets, cursor);
     this.effects.update(dt);
   }
 
@@ -147,7 +160,8 @@ export class PetManager {
         const key = pairKey("greet", a, b);
         if (this.clock < (this.cooldowns.get(key) ?? 0)) continue;
         this.cooldowns.set(key, this.clock + GREET_COOLDOWN);
-        if (Math.random() > GREET_CHANCE) continue;
+        const annoyed = a.moodName === "annoyed" || b.moodName === "annoyed";
+        if (Math.random() > GREET_CHANCE * (annoyed ? ANNOYED_GREET : 1)) continue;
         if (Math.random() < TAG_CHANCE) {
           const duration = TAG_DURATION[0] + Math.random() * (TAG_DURATION[1] - TAG_DURATION[0]);
           a.playTag(b.centerX, false, duration);
@@ -156,7 +170,9 @@ export class PetManager {
         }
         a.greet(b.centerX, this.effects);
         b.greet(a.centerX, this.effects);
+        this.speech.social(a, b);
         this.tryGroom(a, b);
+        if (Math.random() < TALK_AFTER_GREET) this.speech.converse(a, b);
       }
     }
   }
@@ -204,6 +220,8 @@ export class PetManager {
   /** Kết thúc êm: mỗi con vào state tương ứng trong `states` (mặc định idle). */
   private finish(ix: Interaction, ...states: Parameters<Pet["release"]>[0][]): void {
     this.close(ix);
+    if (ix.kind === "butterfly") this.speech.butterfly(ix.members[0], true);
+    else this.speech.social(...ix.members);
     ix.members.forEach((m, i) => m.engaged && m.release(states[i] ?? "idle"));
   }
 
@@ -302,6 +320,7 @@ export class PetManager {
     const [front, back] = (a.centerX - b.centerX) * dir > 0 ? [a, b] : [b, a];
     this.start("leapfrog", [front, back], dir, Math.round(rand(...LEAPFROG_TURNS)), 2);
     this.crouch(front, back, dir);
+    this.speech.converse(back, front, "leapfrog");
     return true;
   }
 
@@ -378,6 +397,7 @@ export class PetManager {
       groomer.faceTo(other.centerX);
       other.faceTo(groomer.centerX);
       this.nextPhase(ix, GROOM_TIME + 1);
+      this.speech.converse(groomer, other, "groom");
     } else {
       if (ix.time >= 2 && ix.time - dt < 2) other.say(this.effects, "♥");
       if (ix.time < GROOM_TIME) return;
@@ -415,7 +435,7 @@ export class PetManager {
     const [bearer, rider] = ix.members;
     if (ix.phase === 0) {
       if (!rider.riding) return;
-      rider.say(this.effects, "♪");
+      if (!this.speech.converse(rider, bearer, "ride")) rider.say(this.effects, "♪");
       ix.mark = rand(...RIDE_TIME);
       if (Math.random() < 0.5) bearer.perform("walk", ix.mark * 0.7);
       this.nextPhase(ix, ix.mark + 1);
@@ -440,6 +460,7 @@ export class PetManager {
     pet.faceTo(x);
     pet.perform("idle");
     pet.say(this.effects, "!");
+    this.speech.butterfly(pet, false);
   }
 
   private stepButterfly(ix: Interaction): void {
@@ -503,16 +524,15 @@ export class PetManager {
   }
 
   /**
-   * Repaint only when something visible changed, and only the pets that changed: clear the areas they
-   * occupied last time and occupy now (a full-screen clear keeps the compositor busy), then redraw
-   * every pet touching a cleared area.
+   * Repaint only when something visible changed, and only the pets and effect areas that changed: clear the areas
+   * they occupied last time and occupy now (a full-screen clear keeps the compositor busy), then redraw every pet and
+   * effect area touching a cleared area.
    */
   render(): void {
     // con đang cưỡi vẽ sau con cõng
     const order = [...this.pets.filter((p) => p.state !== "ride"), ...this.pets.filter((p) => p.state === "ride")];
     const now = order.map((p) => ({ key: p.renderKey, rect: p.drawRect }));
-    const fxKey = this.effects.renderKey;
-    const fxRects = this.effects.bounds();
+    const fx = this.effects.clusters();
 
     const dirty: Rect[] = [];
     const redraw = new Set<Pet>();
@@ -524,10 +544,14 @@ export class PetManager {
       if (d) dirty.push(d.rect);
       dirty.push(now[i].rect);
     });
-    if (dirty.length === 0 && fxKey === this.prevFx) return;
-    // hiệu ứng có độ trong suốt, vẽ chồng lên chính nó sẽ đậm dần: lần vẽ nào cũng xóa và vẽ lại cả lớp hiệu ứng
-    dirty.push(...this.prevFxRects, ...fxRects);
-    // con chạm vùng bị xóa phải vẽ lại cả con, nên vùng của nó cũng bị xóa; lặp tới khi không thêm con nào
+    // vùng hiệu ứng mới hoặc đổi hình thì vẽ lại; vùng cũ không còn thì xóa
+    const fxKeys = new Set(fx.map((c) => c.key));
+    for (const [key, rect] of this.drawnFx) if (!fxKeys.has(key)) dirty.push(rect);
+    const redrawFx = new Set(fx.filter((c) => !this.drawnFx.has(c.key)));
+    for (const c of redrawFx) dirty.push(c.rect);
+    if (dirty.length === 0) return;
+    // hiệu ứng có độ trong suốt, vẽ chồng lên chính nó sẽ đậm dần: vùng hiệu ứng chạm vùng bị xóa phải vẽ lại cả vùng;
+    // con chạm vùng bị xóa cũng vẽ lại cả con. Lặp tới khi không thêm gì
     for (let added = true; added; ) {
       added = false;
       order.forEach((pet, i) => {
@@ -536,21 +560,28 @@ export class PetManager {
         dirty.push(now[i].rect);
         added = true;
       });
+      for (const c of fx) {
+        const old = this.drawnFx.get(c.key);
+        if (redrawFx.has(c) || !dirty.some((r) => overlaps(r, c.rect) || (old !== undefined && overlaps(r, old)))) continue;
+        redrawFx.add(c);
+        dirty.push(c.rect);
+        if (old) dirty.push(old);
+        added = true;
+      }
     }
 
     const { ctx } = this.stage;
     for (const r of dirty) ctx.clearRect(Math.floor(r.x) - 2, Math.floor(r.y) - 2, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
     for (const pet of order) if (redraw.has(pet)) pet.draw(this.stage);
-    this.effects.draw(this.stage);
+    this.effects.draw(ctx, fx.filter((c) => redrawFx.has(c)).flatMap((c) => c.items));
     this.drawn = new Map(order.map((pet, i) => [pet, now[i]]));
-    this.prevFx = fxKey;
-    this.prevFxRects = fxRects;
+    this.drawnFx = new Map(fx.map((c) => [c.key, redrawFx.has(c) ? c.rect : this.drawnFx.get(c.key)!]));
   }
 
   /** Forget what was drawn (after the canvas was resized/cleared). */
   invalidate(): void {
     this.drawn.clear();
-    this.prevFx = null;
+    this.drawnFx.clear();
   }
 
   /** Topmost pet under the point (pets drawn later are on top). */
@@ -566,6 +597,6 @@ export class PetManager {
   }
 
   get hitboxes(): Rect[] {
-    return this.pets.map((p) => p.hitbox);
+    return [...this.pets.map((p) => p.hitbox), ...this.effects.bubbleRects];
   }
 }

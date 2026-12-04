@@ -1,0 +1,154 @@
+import type { PetKind } from "../sprites/types";
+
+/** Thư viện câu thoại tĩnh (docs/pm-mood-bubbles-plan.md mục 4). Mỗi câu ≤ 24 ký tự. */
+
+export type Lang = "vi" | "en";
+export type Lines = Record<Lang, readonly string[]>;
+
+export type MoodName = "dizzy" | "annoyed" | "hungry" | "tired" | "excited" | "bored" | "lonely" | "happy" | "normal";
+
+export const CALLS: Record<PetKind, string> = { dog: "Gâu!", cat: "Meo~", bird: "Chíp!", rabbit: "Hí!", hamster: "Chít!", dragon: "Grào!" };
+
+export const MOOD_LABELS: Record<MoodName, string> = {
+  dizzy: "Chóng mặt",
+  annoyed: "Khó chịu",
+  hungry: "Đói…",
+  tired: "Mệt…",
+  excited: "Phấn khích!",
+  bored: "Chán",
+  lonely: "Cô đơn",
+  happy: "Vui ♥",
+  normal: "Bình thường",
+};
+
+export const MOOD_LINES: Record<Exclude<MoodName, "normal" | "dizzy">, Lines> = {
+  happy: {
+    vi: ["Hôm nay vui ghê!", "Đời đẹp quá ♪", "Hí hí~", "Yêu cả thế giới ♥", "Tâm trạng 10 điểm!", "La la la ♪", "Nắng đẹp ghê á", "Mình ổn lắm nha!"],
+    en: ["Life is good ♪", "Happy happy!", "Best day ever!", "Feeling great~", "Yay! ♥"],
+  },
+  excited: {
+    vi: ["Ối ối ối!", "Chơi nữa đi!!!", "Vui quá trời!", "Tới luôn bạn ơi!", "Hú hú hú!", "Không ngồi yên nổi!"],
+    en: ["Again! Again!", "Wheee~!", "So much fun!!", "Let's gooo!", "Zoomies time!"],
+  },
+  bored: {
+    vi: ["Chán quá à…", "Có ai không ta?", "Đếm pixel chơi…", "Hôm nay dài ghê", "Kiếm gì làm đi", "Ai chơi với mình?", "Ngồi đếm mây…"],
+    en: ["So bored…", "Nothing to do…", "Entertain me!", "Hello? Anyone?", "Is it Friday yet?"],
+  },
+  lonely: {
+    vi: ["Một mình buồn ghê", "Bạn mình đâu rồi?", "Nhớ bạn quá…", "Ước có bạn chơi", "Ai ôm mình cái…", "Thêm bạn cho em đi!"],
+    en: ["Kinda lonely…", "Miss my friends", "Need a buddy", "Hug please?"],
+  },
+  tired: {
+    vi: ["Buồn ngủ quá…", "Mí mắt nặng trĩu", "Cho ngủ 5 phút…", "Hết pin rồi…", "Oáp…", "Mệt xỉu luôn"],
+    en: ["So sleepy…", "Low battery…", "Nap time?", "Five more minutes", "Yaaawn…"],
+  },
+  hungry: {
+    vi: ["Đói bụng quá…", "Bụng kêu ọc ọc", "Có gì ăn không?", "Cho miếng bánh đi", "Nhớ đồ ăn ghê", "Ăn xong mới chơi!"],
+    en: ["I'm hungry!", "Snack please?", "Tummy rumbles…", "Feed me~", "Is it lunch yet?"],
+  },
+  annoyed: {
+    vi: ["Hứ!", "Giận rồi đó nha", "Đừng có chọc!", "Bực mình ghê", "Để yên coi!", "Không chơi nữa!"],
+    en: ["Hmph!", "Not cool!", "Leave me alone", "Grr…", "I'm upset!"],
+  },
+};
+
+export type EventTopic =
+  | "pat" | "patTooMuch" | "eat" | "lostFood" | "thrown" | "drag" | "summon" | "woken" | "wakeUp"
+  | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick";
+
+export const EVENT_LINES: Record<EventTopic, Lines> = {
+  pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
+  patTooMuch: { vi: ["Đủ rồi mà!", "Rụng lông mất!"], en: ["Okay, enough!"] },
+  eat: { vi: ["Ngon tuyệt cú mèo!", "Măm măm ♪", "No căng bụng", "Cảm ơn nha ♥", "Ăn nữa được hông?"], en: ["Yummy!", "Nom nom nom", "Thank you ♥", "Best snack ever"] },
+  lostFood: { vi: ["Hụt mất rồi…", "Phần em đâu?"], en: ["Too slow…"] },
+  thrown: {
+    vi: ["Á á á!", "Chóng mặt quá…", "Sao bay vòng vòng", "Ai ném em vậy?", "Bay cao quá trời!", "Đầu quay mòng mòng"],
+    en: ["Wheeeee!", "Whoa, dizzy…", "Ouch!", "Stars everywhere"],
+  },
+  drag: { vi: ["Thả em xuống!", "Đi đâu đây ta?", "Cao quá à!", "Ê ê từ từ!"], en: ["Put me down!", "Where to?", "Whoa, so high!"] },
+  summon: { vi: ["Có mặt!", "Dạ em đây!", "Gọi gì đó?", "Tới liền!"], en: ["Here I am!", "You called?", "On my way!"] },
+  woken: { vi: ["Đang ngủ mà…", "Ơ… sáng rồi à?", "Cho ngủ tiếp đi", "Mơ đẹp dang dở!"], en: ["Huh? Wha…?", "I was dreaming!", "Five more mins…"] },
+  wakeUp: { vi: ["Ngủ ngon ghê!", "Khỏe re rồi!"], en: ["Feeling fresh!"] },
+  sleepTalk: { vi: ["…bánh… ngon…", "Zz… cá…"], en: ["zz… treats…"] },
+  climb: { vi: ["Mình là ninja!", "Leo cao nữa nè", "Đừng nhìn xuống…", "Nhìn xa ghê!"], en: ["Spider-pet!", "Look at me!", "Don't look down"] },
+  butterflyMiss: { vi: ["Hụt rồi! Tiếc ghê", "Bướm ơi chờ với!", "Lần sau nhé bướm", "Suýt nữa thôi!"], en: ["So close!", "Come back, bug!", "Next time!"] },
+  chase: { vi: ["Đợi em với!", "Chuột chạy đâu đó?", "Đuổi theo nè!", "Sắp bắt được rồi!"], en: ["Wait for me!", "Catch you!", "Almost got it!"] },
+  cursorNear: { vi: ["Ủa, chuột hả?", "Muốn chơi hả?", "Nhìn gì đó?", "Gãi đầu em đi!"], en: ["Hi there!", "Pet me?", "Watcha doing?"] },
+  welcome: { vi: ["Lâu quá mới gặp!", "Nhớ bạn ghê ♥"], en: ["Long time no see!"] },
+  bubbleClick: { vi: ["Hì!"], en: ["Hehe!"] },
+};
+
+export const KIND_LINES: Record<PetKind, Lines> = {
+  cat: {
+    vi: ["Meo~ đói rồi", "Meo meo ♪", "Cá đâu rồi ta?", "Ghét thứ Hai ghê", "Hộp giấy đâu?", "Đẩy ly xuống chơi?", "Ngủ 16 tiếng thôi"],
+    en: ["Meow~", "Got tuna?", "I knock things over"],
+  },
+  dog: {
+    vi: ["Woof! Chơi đi!", "Gâu gâu ♪", "Ném bóng đi mà!", "Vẫy đuôi nè!", "Đi dạo không?", "Ai là bé ngoan?"],
+    en: ["Woof!", "Walkies?!", "Good boy? Me!"],
+  },
+  bird: {
+    vi: ["Chíp chíp ♪", "Hót cho nghe nè", "Hạt kê đâu rồi?", "Bay cao lắm đó!", "Cánh mỏi quá…"],
+    en: ["Tweet tweet ♪", "Birb mode on", "Seeds please!"],
+  },
+  rabbit: {
+    vi: ["Cà rốt đâu ta?", "Tai em dài nè!", "Nhảy tưng tưng!", "Hí hí~", "Gặm gặm gặm…"],
+    en: ["Carrot time?", "Hop hop hop!", "Binky!"],
+  },
+  hamster: {
+    vi: ["Hạt hướng dương! {hạt}", "Má phồng xíu nè", "Giấu hạt kĩ rồi", "Chạy bánh xe nào", "Đừng lấy hạt em!", "Chít chít!"],
+    en: ["Sunflower seeds!", "Cheeks full~", "Wheel time!"],
+  },
+  dragon: {
+    vi: ["Grr… lửa nè {lửa}", "Grào!", "Rồng con nè!", "Canh kho báu nè", "Hắt xì… ra khói", "Đừng sợ, em hiền"],
+    en: ["Rawr!", "Tiny but mighty", "Smoke… oops {lửa}"],
+  },
+};
+
+export type TimeSlot = "morning" | "noon" | "evening" | "night" | "weekend";
+
+export const TIME_LINES: Record<TimeSlot, Lines> = {
+  morning: { vi: ["Chào buổi sáng!", "Dậy rồi nè ♪", "Cà phê chưa?", "Ngày mới vui nha!"], en: ["Good morning!", "Rise and shine!"] },
+  noon: { vi: ["Trưa rồi, ăn đi!", "Nghỉ trưa xíu nha", "Ăn cơm chưa đó?"], en: ["Lunch time!", "Take a break~"] },
+  evening: { vi: ["Sắp hết giờ rồi!", "Về nhà thôi nào"], en: ["Almost done!"] },
+  night: { vi: ["Khuya rồi, ngủ thôi", "Mắt thâm bây giờ!", "Mai làm tiếp nha", "Đi ngủ đi mà…"], en: ["It's late!", "Sleep, human!"] },
+  weekend: { vi: ["Cuối tuần rồi! ♪"], en: ["Weekend vibes~"] },
+};
+
+export type ReminderTopic = "eyes" | "water" | "move";
+
+export const REMINDER_LINES: Record<ReminderTopic, Lines> = {
+  eyes: { vi: ["Nghỉ mắt xíu nha", "Nhìn xa 20 giây", "Chớp mắt đi nè"], en: ["Rest your eyes"] },
+  water: { vi: ["Uống nước đi nè!"], en: ["Drink water!"] },
+  move: { vi: ["Đứng dậy vươn vai", "Thẳng lưng lên nào!", "Hít thở sâu nào"], en: ["Stretch time!", "Sit up straight~", "Deep breath~"] },
+};
+
+export type DialogueTag = "groom" | "leapfrog" | "ride" | "hungry" | "bored" | "night";
+
+/** Lượt chẵn do A nói, lượt lẻ do B nói. `{kêu}` là tiếng kêu của người nói. */
+export interface Dialogue {
+  lang: Lang;
+  turns: readonly string[];
+  tag?: DialogueTag;
+  a?: PetKind;
+  b?: PetKind;
+}
+
+export const DIALOGUES: readonly Dialogue[] = [
+  { lang: "vi", turns: ["Chào bạn!", "Hế lô! ♥"] },
+  { lang: "vi", turns: ["Khỏe không?", "Khỏe re! Còn bạn?", "Hơi đói…", "Mình cũng vậy"] },
+  { lang: "vi", turns: ["Đuổi bắt không?", "Chơi luôn!", "Bắt được rồi!"] },
+  { lang: "vi", tag: "hungry", turns: ["Bạn ăn chưa?", "Chưa, đói xỉu", "Xin bánh đi!", "{kêu} người ơi~"] },
+  { lang: "vi", tag: "groom", turns: ["Đứng yên nha", "Nhột quá!", "Sắp xong rồi", "Cảm ơn nha ♥"] },
+  { lang: "vi", tag: "bored", turns: ["Chán ghê…", "Đi dạo không?", "Ok luôn!"] },
+  { lang: "vi", tag: "night", turns: ["Khuya rồi đó", "Ngủ chung nha?", "Zzz…"] },
+  { lang: "vi", a: "dog", b: "cat", turns: ["Chơi không?!", "Hứ, không!", "Đi mà~", "…thôi được"] },
+  { lang: "vi", a: "dragon", turns: ["Grào!", "Ối, hết hồn!", "Đùa thôi mà ♥"] },
+  { lang: "vi", b: "hamster", turns: ["Cho miếng hạt?", "Không! Của em!", "Keo ghê…"] },
+  { lang: "vi", tag: "leapfrog", turns: ["Nhảy nè!", "Tới lượt mình!"] },
+  { lang: "vi", tag: "ride", turns: ["Đi nào ngựa ơi!", "Nặng quá à…"] },
+  { lang: "en", turns: ["Hi friend!", "Hey! ♥"] },
+  { lang: "en", turns: ["Wanna play?", "Yes! Tag!"] },
+  { lang: "en", turns: ["Nice fur!", "Thanks ♥"] },
+  { lang: "en", tag: "groom", turns: ["Nice fur!", "Thanks ♥"] },
+];
