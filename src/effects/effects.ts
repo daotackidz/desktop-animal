@@ -62,7 +62,16 @@ export interface Particle {
   /** Chỉ cho butterfly: điểm xuất phát; (x, y) được tính lại theo nhịp vỗ cánh. */
   x0?: number;
   y0?: number;
+  /** Chỉ cho butterfly: kiểu vật bay (mặc định bướm). */
+  variant?: FlierKind;
+  /** leaf: giây lúc lá chạm đất, sau đó nằm yên; soap/leaf dùng floor làm mặt đỡ. */
+  land?: number;
+  /** dust: màu riêng (giọt nước, tia lửa, bọt vỡ). */
+  color?: string;
 }
+
+/** Vật bay dùng chung luồng đuổi của bướm. */
+export type FlierKind = "butterfly" | "leaf" | "soap";
 
 const HEART = [".oo.oo.", "oppoppo", "oppppwo", ".opppo.", "..opo..", "...o..."];
 const Z = ["oooo", "..o.", ".o..", "oooo"];
@@ -84,6 +93,19 @@ const BUTTERFLY = [
   ["oo.oo", "pyoyp", ".pop.", "..o.."],
   [".....", "oyoyo", "pyoyp", "..o.."],
 ];
+const LEAF = [
+  ["..mkk.", ".mkkkm", "mkkkm.", "kkmm..", ".m...."],
+  [".kkm..", "mkkkm.", ".mkkkm", "..mmkk", "....m."],
+  ["......", ".mkkm.", "mkkkkm", ".mmmm."],
+];
+const SOAP = ["..qqq..", ".quwuq.", "quwuuuq", "quuuuvq", "quuuvvq", ".quuvq.", "..qqq.."];
+const LEAF_FALL = 18; // px/s mỗi ô hiệu ứng
+const LEAF_SWAY = 7;
+const LEAF_REST = 5; // s nằm yên dưới đất
+const SOAP_RISE = 6; // px/s mỗi ô hiệu ứng
+const SOAP_DRIFT = 5;
+const FLIER_FADE = 0.8;
+const MAX_PARTICLES = 60;
 const BUTTERFLY_FPS = 8; // vỗ cánh và bước di chuyển: vẽ lại tối đa chừng này lần/giây
 const BUTTERFLY_SPEED = 45; // px/s
 const BUTTERFLY_LEAVE = 2.5; // giây cuối bay vút lên rồi biến mất
@@ -92,8 +114,14 @@ const BUTTERFLY_LEAVE = 2.5; // giây cuối bay vút lên rồi biến mất
 export class Effects {
   private particles: Particle[] = [];
 
-  dust(x: number, y: number, count = 3, dir = 0): void {
+  dust(x: number, y: number, count = 3, dir = 0, color?: string): void {
     for (let i = 0; i < count; i++) {
+      // trần số hạt: vượt thì bỏ hạt bụi cũ nhất
+      if (this.particles.length >= MAX_PARTICLES) {
+        const old = this.particles.findIndex((p) => p.kind === "dust");
+        if (old < 0) return;
+        this.particles.splice(old, 1);
+      }
       this.particles.push({
         kind: "dust",
         x: x + (Math.random() - 0.5) * 10,
@@ -103,6 +131,7 @@ export class Effects {
         age: 0,
         life: 0.4 + Math.random() * 0.3,
         size: 2 + Math.floor(Math.random() * 3),
+        color,
       });
     }
   }
@@ -210,13 +239,39 @@ export class Effects {
   }
 
   /** Bướm bay ngang từ (x, y) theo hướng `dir` trong `life` giây (dùng chung, mỗi lúc một con). */
-  releaseButterfly(x: number, y: number, dir: 1 | -1, size: number, life: number): void {
+  releaseButterfly(x: number, y: number, dir: 1 | -1, size: number, life: number, variant: FlierKind = "butterfly", floor = y): void {
     this.particles = this.particles.filter((p) => p.kind !== "butterfly");
-    this.particles.push({ kind: "butterfly", x, y, vx: dir * BUTTERFLY_SPEED, vy: 0, age: 0, life, size, x0: x, y0: y });
+    const p: Particle = { kind: "butterfly", x, y, vx: dir * BUTTERFLY_SPEED, vy: 0, age: 0, life, size, x0: x, y0: y, variant };
+    if (variant === "leaf") {
+      // lá rơi từ trên cao xuống mặt đỡ `floor`, nằm yên LEAF_REST giây
+      const fall = (LEAF_FALL * size);
+      p.land = Math.max(0, floor - y) / fall;
+      p.floor = floor;
+      p.life = p.land + LEAF_REST;
+    }
+    this.particles.push(p);
   }
 
-  get butterfly(): { x: number; y: number } | null {
-    return this.particles.find((p) => p.kind === "butterfly") ?? null;
+  get butterfly(): { x: number; y: number; variant: FlierKind; landed: boolean } | null {
+    const p = this.particles.find((q) => q.kind === "butterfly");
+    return p ? { x: p.x, y: p.y, variant: p.variant ?? "butterfly", landed: p.land !== undefined && p.age >= p.land } : null;
+  }
+
+  /** Hộp của bong bóng xà phòng đang bay (để bấm và để pet chạm). */
+  get soapRect(): Box | null {
+    const p = this.particles.find((q) => q.kind === "butterfly" && q.variant === "soap");
+    if (!p) return null;
+    const s = Math.max(1, Math.round(p.size));
+    return { x: p.x - 3.5 * s, y: p.y - 7 * s, width: 7 * s, height: 7 * s };
+  }
+
+  /** Bong bóng xà phòng vỡ thành 4 chấm; false nếu không có. */
+  popSoap(): boolean {
+    const r = this.soapRect;
+    if (!r) return false;
+    this.particles = this.particles.filter((p) => p.variant !== "soap");
+    this.dust(r.x + r.width / 2, r.y + r.height / 2, 4, 0, "#bfe6ff");
+    return true;
   }
 
   /** A treat dropping from the top of the screen at `x` onto the floor `floor`. */
@@ -296,7 +351,7 @@ export class Effects {
       const t = p.age / p.life;
       ctx.globalAlpha = alpha(p);
       if (p.kind === "dust") {
-        ctx.fillStyle = "#d8cbb8";
+        ctx.fillStyle = p.color ?? "#d8cbb8";
         const s = Math.max(1, Math.round(p.size * (1 - t * 0.5)));
         ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
       } else if (p.kind === "zzz") {
@@ -310,7 +365,8 @@ export class Effects {
       } else if (p.kind === "bubble") {
         drawBubble(ctx, p, this.screen.width);
       } else if (p.kind === "butterfly") {
-        drawPixels(ctx, BUTTERFLY[wingFrame(p)], p.x, p.y, p.size);
+        const v = p.variant ?? "butterfly";
+        drawPixels(ctx, v === "leaf" ? LEAF[leafFrame(p)] : v === "soap" ? SOAP : BUTTERFLY[wingFrame(p)], p.x, p.y, p.size);
       } else if (p.kind === "star") {
         const a = (p.phase ?? 0) + p.age * STAR_SPIN;
         const r = p.radius ?? 0;
@@ -328,7 +384,7 @@ function particleKey(p: Particle): string {
   const cell = Math.max(1, Math.round(p.kind === "zzz" ? zzzSize(p) : p.size));
   const spin =
     p.kind === "star" ? Math.round(p.age * STAR_SPIN * 3)
-    : p.kind === "butterfly" ? wingFrame(p)
+    : p.kind === "butterfly" ? (p.variant === "leaf" ? leafFrame(p) : p.variant === "soap" ? 0 : wingFrame(p))
     : p.kind === "bubble" ? `${p.age < BUBBLE_POP ? "p" : ""}${shownWords(p)},${Math.round((p.bottom ?? 0) / cell)},${p.style?.lift ?? 0}`
     : 0;
   return `${p.kind}${Math.round(p.x / cell)},${Math.round(p.y / cell)},${cell},${Math.round(alpha(p) * 8)},${spin}${p.text ?? ""}`;
@@ -338,6 +394,7 @@ function alpha(p: Particle): number {
   const t = p.age / p.life;
   // bánh chỉ mờ dần ở 10% cuối đời
   if (p.kind === "treat") return Math.min(1, (1 - t) * 10);
+  if (p.kind === "butterfly" && p.variant && p.variant !== "butterfly") return Math.max(0, Math.min(1, (p.life - p.age) / FLIER_FADE));
   if (p.kind === "bubble" || p.kind === "butterfly") return Math.min(1, (1 - t) / BUBBLE_FADE);
   return Math.max(0, 1 - t * t);
 }
@@ -350,9 +407,25 @@ function wingFrame(p: Particle): number {
   return Math.floor(p.age * BUTTERFLY_FPS) % 2;
 }
 
+/** Lá: hai khung nghiêng xen kẽ khi rơi, khung nằm phẳng khi đã chạm đất. */
+function leafFrame(p: Particle): number {
+  return p.land !== undefined && p.age >= p.land ? 2 : Math.floor(p.age * 3) % 2;
+}
+
 /** Vị trí chỉ đổi theo bước BUTTERFLY_FPS để vùng vẽ lại không đổi mỗi frame. */
 function moveButterfly(p: Particle): void {
   const t = Math.floor(p.age * BUTTERFLY_FPS) / BUTTERFLY_FPS;
+  if (p.variant === "leaf") {
+    const fall = Math.min(t, p.land ?? 0);
+    p.x = (p.x0 ?? 0) + Math.sin(fall * 1.8) * LEAF_SWAY * p.size;
+    p.y = (p.y0 ?? 0) + fall * LEAF_FALL * p.size;
+    return;
+  }
+  if (p.variant === "soap") {
+    p.x = (p.x0 ?? 0) + p.vx * t * 0.3 + Math.sin(t * 1.5) * SOAP_DRIFT * p.size;
+    p.y = (p.y0 ?? 0) - t * SOAP_RISE * p.size;
+    return;
+  }
   const leave = Math.max(0, t - (p.life - BUTTERFLY_LEAVE));
   p.x = (p.x0 ?? 0) + p.vx * t;
   p.y = (p.y0 ?? 0) + Math.sin(t * 2.5) * 12 * p.size - leave * leave * 120;
@@ -477,7 +550,10 @@ function zzzSize(p: Particle): number {
   return p.size * (1 + (p.age / p.life) * 0.5);
 }
 
-const COLORS: Record<string, string> = { o: "#3a2340", p: "#ff6b8b", w: "#ffffff", y: "#ffd84a", r: "#ff6a3d" };
+const COLORS: Record<string, string> = {
+  o: "#3a2340", p: "#ff6b8b", w: "#ffffff", y: "#ffd84a", r: "#ff6a3d",
+  m: "#a8481a", k: "#e8842c", q: "#6fb5e8", u: "#d7f0ff", v: "#ffd6f0",
+};
 
 function drawPixels(ctx: CanvasRenderingContext2D, grid: string[], cx: number, cy: number, size: number, color?: string): void {
   const s = Math.max(1, Math.round(size));

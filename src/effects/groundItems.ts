@@ -2,23 +2,29 @@ import type { Point, Rect } from "../core/clickThrough";
 
 /** Chất thải người dùng dọn được; stink và sparkle chỉ để trang trí. */
 export type WasteKind = "poop" | "puddle";
-export type GroundKind = WasteKind | "stink" | "sparkle";
-export type GroundIcon = "swirl" | "pile" | "dot" | "ember" | "ash" | "puddle" | "stink" | "sparkle";
+export type GroundKind = WasteKind | "stink" | "sparkle" | "toy" | "bowl" | "claw";
+export type GroundIcon =
+  | "swirl" | "pile" | "dot" | "ember" | "ash" | "puddle" | "stink" | "sparkle"
+  | "yarn" | "ball" | "carrot" | "seed" | "cone" | "bowl" | "claw";
+/** Đồ chơi: các icon để pet đẩy lăn. */
+export type ToyIcon = "yarn" | "ball" | "carrot" | "seed" | "cone";
 
 export interface GroundItem {
   readonly id: number;
   readonly kind: GroundKind;
   icon: GroundIcon;
   /** Tâm ngang và đáy (mặt đỡ) của hình. */
-  readonly x: number;
-  readonly y: number;
+  x: number;
+  y: number;
   /** Cỡ một ô pixel trên màn hình. */
   readonly cell: number;
   /** Id pet để lại; null với hiệu ứng. */
   readonly owner: string | null;
   age: number;
   life: number;
-  readonly rect: Rect;
+  rect: Rect;
+  /** Khung đang hiện của đồ chơi (đổi theo quãng lăn). */
+  spin: number;
   /** Đổi khi hình nhìn thấy đổi (khung hoặc bậc mờ), dùng cho dirty-rect như cluster hiệu ứng. */
   key: string;
   frame: number;
@@ -42,6 +48,12 @@ function stinkFrame(phase: number): string[] {
   });
   return g.map((r) => r.join(""));
 }
+
+/** Lật ngang từng hàng: khung lăn thứ hai của đồ chơi. */
+const mirror = (frame: readonly string[]): string[] => frame.map((row) => [...row].reverse().join(""));
+
+const YARN = ["..ooooo..", ".orlllro.", "orllrrrdo", "orlrdrrdo", "orrrrdddo", ".orrdddo.", "..ooooo.."];
+const BALL = ["..oooo..", ".obllbo.", "obwlbbbo", "obbbbbbo", "orrrrrro", "obbbbbbo", ".obbbbo.", "..oooo.."];
 
 const POOP_COLORS = { o: "#6b4226", b: "#b5794a", s: "#8e5732", l: "#d9a273", w: "#fff3df" };
 
@@ -111,6 +123,53 @@ const ICONS: Record<GroundIcon, IconDef> = {
     fps: 0,
     loop: false,
   },
+  // cuộn len hồng: lăn thì lật ngang
+  yarn: {
+    frames: [YARN, mirror(YARN)],
+    colors: { o: "#7a2f4a", r: "#ff7aa8", l: "#ffc2d8", d: "#e0568a" },
+    fps: 0,
+    loop: false,
+  },
+  // bóng xanh có vằn đỏ
+  ball: {
+    frames: [BALL, ["..oooo..", ".obrlbo.", "obbrlbbo", "obbrbbbo", "obbrbbbo", "obbrbbbo", ".obrbbo.", "..oooo.."]],
+    colors: { o: "#2f4f8f", b: "#4aa3ff", l: "#bfe3ff", w: "#ffffff", r: "#ff5a5a" },
+    fps: 0,
+    loop: false,
+  },
+  carrot: {
+    frames: [["gg.ooooo..", "kggorllrdo", "gkgordrrdo", "..oordddo.", "...oooooo."]],
+    colors: { o: "#8a3d12", r: "#ff8a2b", d: "#e06a14", l: "#ffc069", g: "#4caf50", k: "#2e7d32" },
+    fps: 0,
+    loop: false,
+  },
+  // hạt hướng dương sọc trắng xám
+  seed: {
+    frames: [["..oooo..", ".owgwgo.", "owgwgwwo", ".owgwgo.", "..oooo.."]],
+    colors: { o: "#2b2b2b", w: "#f3f0e6", g: "#9c9c94" },
+    fps: 0,
+    loop: false,
+  },
+  cone: {
+    frames: [["..oo..", ".olbo.", "olbbso", "obsbbo", "olbsbo", "obbbso", ".obso.", "..oo.."]],
+    colors: { o: "#5a3416", b: "#a8693a", l: "#d79a64", s: "#7e4a24" },
+    fps: 0,
+    loop: false,
+  },
+  // bát nước xanh, mặt nước sáng
+  bowl: {
+    frames: [["..oooooooo..", ".owwlwwwwwo.", "obbbbbbbbbbo", "obblbbbbbddo", ".obbbbbbddo.", "..oooooooo.."]],
+    colors: { o: "#35537a", b: "#6aa8e8", l: "#a9d3ff", w: "#e6f6ff", d: "#4b83c9" },
+    fps: 0,
+    loop: false,
+  },
+  // ba vạch xước trên tường
+  claw: {
+    frames: [["x..x..x.", "x..x..x.", ".x..x..x", ".x..x..x", ".x..x..x", "..x..x.."]],
+    colors: { x: "#fff1d6" },
+    fps: 0,
+    loop: false,
+  },
   stink: {
     frames: [stinkFrame(0), stinkFrame(1)],
     colors: { g: "#7fcf6a", l: "#c4f0b4" },
@@ -166,6 +225,7 @@ export class GroundItems {
       age: 0,
       life,
       rect: { x: Math.round(x - width / 2), y: Math.round(y - height), width, height },
+      spin: 0,
       key: "",
       frame: -1,
       level: -1,
@@ -186,6 +246,30 @@ export class GroundItems {
     const cell = Math.max(2, item.cell);
     const size = ICONS.sparkle.frames[0].length * cell;
     this.add("sparkle", "sparkle", item.x, item.y - item.rect.height / 2 + size / 2, cell, null, SPARKLE_LIFE);
+  }
+
+  has(item: GroundItem): boolean {
+    return this.items.includes(item);
+  }
+
+  /** Dời vật thể (đồ chơi đang lăn); chỉ đổi khóa vẽ khi nhích đủ một ô. */
+  move(item: GroundItem, x: number, y: number, spin: number): void {
+    const { width, height } = item.rect;
+    const rx = Math.round(x - width / 2);
+    const ry = Math.round(y - height);
+    item.x = x;
+    item.y = y;
+    if (rx === item.rect.x && ry === item.rect.y && spin === item.spin) return;
+    // tạo rect mới: PetManager giữ rect cũ để xóa vùng đã vẽ
+    item.rect = { x: rx, y: ry, width, height };
+    item.spin = spin;
+    item.key = "";
+    refreshKey(item);
+  }
+
+  /** Mờ dần rồi biến mất sau FADE giây. */
+  fade(item: GroundItem): void {
+    item.life = Math.min(item.life, item.age + FADE);
   }
 
   count(kind: WasteKind): number {
@@ -283,7 +367,7 @@ export class GroundItems {
 
 /** Bậc mờ 1–4: vũng khô dần suốt đời; thứ khác chỉ mờ ở cuối đời. */
 function levelOf(it: GroundItem): number {
-  if (it.kind === "puddle") return 4 - Math.min(3, Math.floor((it.age / it.life) * 4));
+  if (it.kind === "puddle" || it.kind === "claw") return 4 - Math.min(3, Math.floor((it.age / it.life) * 4));
   if (it.kind === "sparkle") return 4;
   const fade = it.kind === "stink" ? STINK_FADE : FADE;
   const left = it.life - it.age;
@@ -292,6 +376,7 @@ function levelOf(it: GroundItem): number {
 
 function frameOf(it: GroundItem): number {
   const { frames, fps, loop } = ICONS[it.icon];
+  if (it.kind === "toy") return it.spin % frames.length;
   const i = Math.floor(it.age * fps);
   return loop ? i % frames.length : Math.min(i, frames.length - 1);
 }
@@ -303,5 +388,6 @@ function refreshKey(it: GroundItem): void {
   if (frame === it.frame && level === it.level && it.key) return;
   it.frame = frame;
   it.level = level;
-  it.key = `g${it.id}|${it.icon}|${frame}|${level}`;
+  // đồ chơi lăn: vị trí nằm trong khóa để vùng cũ được xóa
+  it.key = it.kind === "toy" ? `g${it.id}|${it.icon}|${frame}|${level}|${it.rect.x},${it.rect.y}` : `g${it.id}|${it.icon}|${frame}|${level}`;
 }

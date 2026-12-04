@@ -4,6 +4,7 @@ export type MoodEvent =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "nibble" | "thrown" | "dizzy" | "dragSleeping" | "woken"
   | "summon" | "social" | "butterfly" | "butterflyGone" | "climb" | "chase" | "cursorNear" | "bubbleClick"
   | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake"
+  | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "dustbath"
   | "gift" | "giftFood" | "festive" | "scared" | "rescued" | "wet";
 
 /** [vui, năng lượng, no, chán, bực, phấn khích] cộng ngay khi có sự kiện. */
@@ -31,6 +32,14 @@ const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean
   disgust: [0, 0, 0, 0, 3],
   zoomies: [5, -8, 0, -30, 0],
   shake: [0, 0, 0, 0, -5],
+  toy: [8, -5, 0, -35, 0],
+  scratch: [0, 0, 0, 0, -15],
+  roll: [5, 0, 0, -15, 0],
+  pounce: [0, 0, 0, -15, 0],
+  drink: [0, 5, 0, 0, -5],
+  sneeze: [2, 0, 0, 0, 0],
+  hiccup: [0, 0, 0, 0, 2],
+  dustbath: [3, 0, 0, 0, -15],
   gift: [15, 0, 0, -30, 0, true],
   giftFood: [15, 0, 10, -30, 0, true],
   festive: [5, 0, 0, -15, 0],

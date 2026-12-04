@@ -56,6 +56,7 @@ export type EventTopic =
   | "pat" | "patTooMuch" | "eat" | "lostFood" | "thrown" | "drag" | "summon" | "woken" | "wakeUp"
   | "sleepTalk" | "climb" | "butterflyMiss" | "chase" | "cursorNear" | "welcome" | "bubbleClick"
   | "relieved" | "cleaned" | "disgust" | "zoomies" | "shake"
+  | "toy" | "scratch" | "roll" | "drink" | "sneeze" | "dustbath" | "perch"
   | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
   | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet";
 
@@ -84,6 +85,13 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   disgust: { vi: ["Ai làm đây…", "Eo ơi!", "Né ra né ra…", "Hông phải em nha!"], en: ["Ew, who did this?", "Yuck!", "Not mine!"] },
   zoomies: { vi: ["Vèo vèo vèo!", "Không ai cản nổi!", "Chạy nè chạy nè!", "Tăng tốc nào!"], en: ["Zoom zoom!", "Can't stop me!", "Wheee!"] },
   shake: { vi: ["Rũ rũ rũ~", "Giũ lông xíu nè", "Phủi bụi cái đã", "Bông xù rồi nè!"], en: ["Shake shake~", "Fluff mode!", "Brrr~"] },
+  toy: { vi: ["Bắt được rồi nè!", "Lăn đi, lăn đi!", "Của em hết!"], en: ["Got it!", "Roll, roll, roll!", "Mine, all mine!"] },
+  scratch: { vi: ["Mài móng cái đã~", "Móng sắc chưa nè?"], en: ["Sharpening claws~", "Scratch scratch!"] },
+  roll: { vi: ["Lăn một vòng nè!", "Sướng cái bụng~"], en: ["Belly time~", "Roll roll roll!"] },
+  drink: { vi: ["Ực ực ực~", "Mát quá đi!"], en: ["Glug glug~", "So refreshing!"] },
+  sneeze: { vi: ["Hắt xì!"], en: ["Achoo!"] },
+  dustbath: { vi: ["Tắm bụi sướng ghê!", "Bụi bay mù mịt~"], en: ["Dust bath time!", "Dusty and happy~"] },
+  perch: { vi: ["Chỗ cao mát ghê~", "Ngủ trên cao nha"], en: ["Nap spot found~", "Sleeping up high"] },
   sleighSeen: { vi: ["Xe tuần lộc kìa!", "Ông già tuyết ơi!", "Quà từ trời rơi~"], en: ["Reindeer! Look!", "Santa, over here!", "Gifts from above!"] },
   sleighClick: { vi: ["Thêm quà kìa!"], en: ["More gifts!"] },
   giftOpen: { vi: ["Quà! Quà của tớ!", "Hộp này kêu leng keng…", "Ôi bất ngờ quá ♥", "Cảm ơn ông già Noel!"], en: ["Presents!", "Is that one mine?", "Best gift ever ♥", "Thanks, Santa!"] },

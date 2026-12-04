@@ -69,6 +69,13 @@ export function wallAhead(from: number, to: number, facing: 1 | -1, feetY: numbe
   return null;
 }
 
+/** Cạnh cửa sổ dẫn lên một nóc rộng ít nhất `minWidth` (nơi mèo, chim leo lên ngủ). */
+export function perchWalls(minWidth: number): Wall[] {
+  return walls.filter(
+    (w) => w.over && platforms.some((p) => Math.abs(p.top - w.top) < 1 && p.left - 2 <= w.x && w.x <= p.right + 2 && p.right - p.left >= minWidth),
+  );
+}
+
 /** Whether `wall` is still there (its window has not moved, closed or been covered at the top). */
 export function wallStillThere(wall: Wall): boolean {
   return walls.some((w) => w.left === wall.left && Math.abs(w.x - wall.x) < 1 && Math.abs(w.top - wall.top) < 1);

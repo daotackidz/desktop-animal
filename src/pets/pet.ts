@@ -13,13 +13,15 @@ import type { MoodName } from "./phrases";
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
   | "lie" | "eat" | "play" | "stretch" | "dizzy" | "fly" | "seek" | "climb"
-  | "yawn" | "groom" | "dig" | "spin" | "approach" | "ride" | "potty" | "zoomies" | "shake";
+  | "yawn" | "groom" | "dig" | "spin" | "approach" | "ride" | "potty" | "zoomies" | "shake"
+  | "roll" | "sneeze" | "hiccup" | "dustbath" | "circle" | "scratch" | "pounce";
 /** Việc pet vừa gặp, PetManager đọc mỗi frame để cập nhật tâm trạng và lời thoại. */
 export type PetEvent =
   | "pat" | "sulk" | "eat" | "lostFood" | "nibble" | "thrown" | "landed" | "dizzy" | "drag" | "dragSleeping"
-  | "woken" | "wakeUp" | "summon" | "climb" | "chase" | "relieved" | "disgust" | "zoomies" | "shake";
+  | "woken" | "wakeUp" | "summon" | "climb" | "chase" | "relieved" | "disgust" | "zoomies" | "shake"
+  | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "hic" | "dustbath" | "perch";
 /** States the random behavior loop can pick from. */
-type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin";
+type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin" | "roll" | "sneeze" | "dustbath" | "pounce";
 
 export const GRAVITY = 2200; // px/s^2
 const BOUNCE_MIN_SPEED = 450; // landing faster than this bounces
@@ -72,19 +74,44 @@ const DROP_SHAKE = 0.2;
 const SHAKE_TIME = 0.8;
 const SHAKE_HZ = 12;
 const POTTY_SHIVER = 0.02; // biên độ squash khi rặn (≈ 1 ô)
+/** Danh sách loài cho từng hành động mới: thêm tên loài vào đây để mở rộng. */
+export const CIRCLERS: ReadonlySet<string> = new Set(["dog", "cat", "pig", "dragon"]); // S3 xoay vòng trước khi nằm
+export const ROLLERS: ReadonlySet<string> = new Set(["dog", "cat", "pig", "buffalo"]); // Z4 lăn ngửa bụng (cơ hội ×2)
+export const DUSTERS: ReadonlySet<string> = new Set(["hamster", "rooster", "rabbit", "bird"]); // S6 tắm bụi
+export const POUNCERS: ReadonlySet<string> = new Set(["cat", "dog", "hamster"]); // Z5 vồ kẻ thù vô hình
+const CIRCLE_CHANCE = 0.4;
+const CIRCLE_FLIPS = 3;
+const CIRCLE_FLIP_TIME = 0.25;
+const ROLL_CHANCE = 0.1;
+const ROLL_SPEED = 0.5; // × tốc độ phát hoạt ảnh tumble
+const SNEEZE_AFTER_DUST = 0.2;
+const SNEEZE_RECOIL: [number, number] = [0.15, 0.4];
+const HICCUP_BEAT = 1.2;
+const HICCUP_FIRST = 0.3;
+const HICCUP_BEATS: [number, number] = [4, 6];
+const HICCUP_AFTER_EAT = 0.08;
+const HICCUP_LIFT = 0.12; // s nảy lên mỗi nhịp
+const DUST_FLIP = 0.25;
+const DUST_TIME: [number, number] = [2, 2.5];
+const POUNCE_CROUCH = 1;
+const POUNCE_SQUASH = 0.06;
+const POUNCE_WIGGLE_HZ = 8;
+const POUNCE_LEAP_TIME = 0.38;
+/** Hệ số trọng số các hành động nhẹ theo mức sôi động 0–2. */
+const PLAY_LEVEL = [0.5, 1, 1.5];
 /** Hệ số cơ hội zoomies theo mức sôi động 0–2 (mức 0 không có). */
 const ZOOMIES_LEVEL = [0, 1, 1.5];
 /** Hệ số nhân trọng số bảng NEXT theo tâm trạng (kẹp 0,5–2 nên state nào cũng còn cơ hội). */
 const MOOD_WEIGHTS: Partial<Record<MoodName, Partial<Record<AutoState, number>>>> = {
-  bored: { walk: 1.5, dig: 1.5, spin: 1.5, sit: 0.7 },
+  bored: { walk: 1.5, dig: 1.5, spin: 1.5, sit: 0.7, pounce: 1.5 },
   tired: { sleep: 2, run: 0.5, fly: 0.5 },
   hungry: { eat: 1.5 },
   happy: { play: 1.5, run: 1.3 },
   excited: { run: 1.5, spin: 1.5 },
-  annoyed: { groom: 1.5 },
+  annoyed: { groom: 1.5, dustbath: 1.5 },
 };
 /** Dáng đứng trên mặt đỡ; đổi qua lại giữa chúng thì giữ nguyên tâm phần hình nhìn thấy. */
-const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig", "squat"]);
+const GROUNDED_ANIMS = new Set<AnyAnimationName>(["idle", "walk", "run", "sit", "sleep", "lie", "eat", "play", "stretch", "dizzy", "yawn", "groom", "dig", "squat", "tumble"]);
 /** Animation tùy chọn chưa vẽ thì dùng tạm animation này. */
 const FALLBACK: Partial<Record<AnyAnimationName, AnyAnimationName>> = { squat: "sit" };
 
@@ -115,6 +142,13 @@ const ANIMATION: Record<PetState, AnyAnimationName> = {
   potty: "squat",
   zoomies: "run",
   shake: "idle",
+  roll: "tumble",
+  sneeze: "sit",
+  hiccup: "sit",
+  dustbath: "lie",
+  circle: "walk",
+  scratch: "climb",
+  pounce: "sit",
 };
 
 /** [min, max] seconds a state lasts before choosing the next one (fly: the airborne path). */
@@ -131,14 +165,18 @@ const DURATION: Record<AutoState, [number, number]> = {
   groom: [3, 5],
   dig: [2, 3],
   spin: [2, 2],
+  roll: [2, 3],
+  sneeze: [0.6, 0.6],
+  dustbath: DUST_TIME,
+  pounce: [POUNCE_CROUCH, POUNCE_CROUCH],
 };
 
 /** Weighted next-state table; the behavior "personality" of every pet. States without an animation are skipped. */
 const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = {
-  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18], ["eat", 6], ["play", 6], ["fly", 10], ["spin", 4]],
+  idle: [["walk", 45], ["run", 12], ["sit", 25], ["idle", 18], ["eat", 6], ["play", 6], ["fly", 10], ["spin", 4], ["dustbath", 4], ["pounce", 5]],
   walk: [["idle", 45], ["sit", 20], ["run", 15], ["walk", 20], ["fly", 8], ["dig", 6]],
   run: [["idle", 55], ["walk", 45]],
-  sit: [["sleep", 35], ["idle", 45], ["walk", 20], ["eat", 8], ["groom", 10]],
+  sit: [["sleep", 35], ["idle", 45], ["walk", 20], ["eat", 8], ["groom", 10], ["sneeze", 1.2]],
   sleep: [["sit", 50], ["idle", 50]],
   lie: [["sit", 50], ["idle", 50]],
   eat: [["idle", 50], ["sit", 30], ["walk", 20], ["groom", 15]],
@@ -153,14 +191,24 @@ const NEXT: Record<Exclude<PetState, "fall" | "drag">, [AutoState, number][]> = 
   // sau khi ngáp: khả năng đi ngủ gấp đôi so với từ sit
   yawn: [["sleep", 70], ["idle", 45], ["walk", 20]],
   groom: [["sit", 40], ["idle", 40], ["walk", 20]],
-  dig: [["walk", 50], ["idle", 30], ["sit", 20]],
+  dig: [["walk", 50], ["idle", 30], ["sit", 20], ["sneeze", 11]],
   spin: [["idle", 100]],
   approach: [["idle", 100]],
   ride: [["idle", 100]],
   potty: [["idle", 100]],
   zoomies: [["idle", 60], ["sit", 40]],
   shake: [["idle", 50], ["walk", 30], ["sit", 20]],
+  roll: [["sit", 60], ["idle", 40]],
+  sneeze: [["idle", 60], ["sit", 40]],
+  hiccup: [["idle", 60], ["sit", 40]],
+  dustbath: [["groom", 60], ["idle", 40]],
+  circle: [["idle", 100]],
+  scratch: [["idle", 100]],
+  pounce: [["idle", 100]],
 };
+
+/** Vào state này thì báo sự kiện cho PetManager cập nhật tâm trạng và lời thoại. */
+const EVENT_STATES: ReadonlySet<PetState> = new Set<PetState>(["dizzy", "zoomies", "shake", "roll", "sneeze", "hiccup", "dustbath", "pounce"]);
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -235,6 +283,12 @@ export class Pet {
   /** zoomies: giây tới lần đổi hướng kế tiếp. */
   private turnTimer = 0;
   private turnEvery = 0;
+  /** circle: state sẽ vào sau khi xoay xong. */
+  private after: PetState = "sleep";
+  /** hiccup: số nhịp đã nấc. */
+  private beat = 0;
+  /** Câu nói ngay khi tiếp đất xong (vồ hụt: "?"). */
+  private landSay: string | null = null;
 
   /** Spawns at `x` (or random), dropping in from above the screen. */
   constructor(config: PetConfig, stage: Stage, x?: number) {
@@ -314,7 +368,9 @@ export class Pet {
     if (state !== "climb") this.climbWall = null;
     if (state !== "stretch") this.queued = null;
     const from = this.state;
-    if (state === "dizzy" || state === "zoomies" || state === "shake") this.events.push(state);
+    if (EVENT_STATES.has(state)) this.events.push(state as PetEvent);
+    this.animator.speed = state === "roll" ? ROLL_SPEED : 1;
+    this.beat = 0;
     this.state = state;
     this.stateTime = 0;
     this.effectTimer = 0;
@@ -325,7 +381,9 @@ export class Pet {
       : state === "stretch" || state === "yawn" ? this.animLength(state)
       : state === "zoomies" ? rand(...ZOOMIES_TIME)
       : state === "shake" ? SHAKE_TIME
-      : state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" || state === "potty" ? Infinity
+      : state === "circle" ? CIRCLE_FLIPS * CIRCLE_FLIP_TIME
+      : state === "hiccup" ? HICCUP_FIRST + Math.round(rand(...HICCUP_BEATS)) * HICCUP_BEAT
+      : state === "scratch" || state === "fall" || state === "drag" || state === "seek" || state === "climb" || state === "approach" || state === "ride" || state === "potty" ? Infinity
       : rand(...DURATION[state]);
     const yawnChance = YAWN_CHANCE * (this.mood.name === "tired" ? 2 : 1);
     this.yawnPending = state === "sit" && !this.engaged && this.stateDuration > YAWN_AFTER && this.has("yawn") && Math.random() < yawnChance;
@@ -384,12 +442,25 @@ export class Pet {
     if (this.state === "spin") return this.has("dizzy") ? "dizzy" : "idle";
     const from = this.state as keyof typeof NEXT;
     const weights = MOOD_WEIGHTS[this.mood.name] ?? {};
+    const kind = this.config.kind as string;
+    const level = PLAY_LEVEL[this.liveliness] ?? 1;
+    const allowed = (s: AutoState) =>
+      this.has(s) &&
+      (s !== "spin" || TAIL_CHASERS.has(kind)) &&
+      (s !== "dig" || this.onFloor) &&
+      (s !== "dustbath" || DUSTERS.has(kind)) &&
+      (s !== "pounce" || (POUNCERS.has(kind) && this.liveliness > 0));
     const next = pickWeighted(
       NEXT[from]
-        .filter(([s]) => this.has(s) && (s !== "spin" || TAIL_CHASERS.has(this.config.kind)) && (s !== "dig" || this.onFloor))
-        .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1)]),
+        .filter(([s]) => allowed(s))
+        .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1) * (s === "dustbath" || s === "sneeze" ? level : 1)]),
     );
-    return next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
+    const result = next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
+    if ((result === "sleep" || result === "lie") && CIRCLERS.has(kind) && Math.random() < CIRCLE_CHANCE) {
+      this.after = result;
+      return "circle";
+    }
+    return result;
   }
 
   // ---- interaction -------------------------------------------------------
@@ -405,6 +476,7 @@ export class Pet {
     this.events.push(this.state === "sleep" || this.state === "lie" ? "dragSleeping" : "drag");
     this.hops = 0;
     this.landInto = null;
+    this.landSay = null;
     this.enter("drag");
     this.vx = this.vy = 0;
     this.squashAmp = 0;
@@ -434,7 +506,9 @@ export class Pet {
   /** Click: the pet sits happily with hearts (also wakes it up). While chasing it only shows a heart, so a double-click can stop the chase. */
   pat(effects: Effects): void {
     if (this.busy) return;
+    const hiccuping = this.state === "hiccup";
     this.interrupt();
+    if (hiccuping) this.say(effects, "!");
     if (this.state !== "chase" && this.mood.annoyed >= 50 && Math.random() < SULK_CHANCE) {
       // giận dỗi: quay lưng ngồi một lúc
       this.facing = this.facing === 1 ? -1 : 1;
@@ -567,11 +641,33 @@ export class Pet {
     this.stateDuration = duration;
   }
 
-  /** Tự làm zoomies hoặc giũ lông ngay (dùng để thử). */
-  act(state: "zoomies" | "shake"): void {
-    if (this.busy) return;
+  /** Tự làm một hành động ngay (dùng để thử); false nếu bộ sprite không có animation cần. */
+  act(state: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn"): boolean {
+    if (this.busy || !this.has(state)) return false;
     this.interrupt();
+    if (state === "circle") this.after = "sleep";
     this.enter(state);
+    return true;
+  }
+
+  /** Ngáp lây: chỉ khi đang rảnh. */
+  catchYawn(): boolean {
+    if (!this.sociable || !this.has("yawn")) return false;
+    this.enter("yawn");
+    return true;
+  }
+
+  /** Leo cạnh cửa sổ `wall` (đứng sát cạnh đó) để lên nóc. */
+  climbWindow(wall: Wall): void {
+    this.facing = wall.left ? 1 : -1;
+    this.x = wall.x - (this.facing === 1 ? this.width : 0);
+    this.startWindowClimb(wall);
+  }
+
+  /** Đứng sát mép màn hình `side`, quay mặt vào tường (mài móng). */
+  faceWall(side: 1 | -1, stage: Stage): void {
+    this.facing = side === -1 ? -1 : 1;
+    this.x = side === -1 ? 0 : Math.max(0, stage.width - this.width);
   }
 
   /** Cơ hội zoomies từ mức gốc `base`, theo mức sôi động và tâm trạng. */
@@ -737,6 +833,39 @@ export class Pet {
     } else if (this.state === "spin" && (this.effectTimer -= dt) <= 0) {
       this.effectTimer = SPIN_FLIP;
       if (this.stateTime > SPIN_FLIP) this.facing = this.facing === 1 ? -1 : 1;
+    } else if (this.state === "circle") {
+      if ((this.effectTimer -= dt) <= 0) {
+        this.effectTimer = CIRCLE_FLIP_TIME;
+        this.facing = this.facing === 1 ? -1 : 1;
+      }
+    } else if (this.state === "dustbath") {
+      if ((this.effectTimer -= dt) <= 0) {
+        this.effectTimer = DUST_FLIP;
+        this.facing = this.facing === 1 ? -1 : 1;
+        effects.dust(this.centerX, floorY, 2);
+      }
+    } else if (this.state === "sneeze") {
+      if (this.effectTimer === 0 && this.stateTime >= SNEEZE_RECOIL[0]) {
+        this.effectTimer = 1;
+        // rồng hắt ra hai tia lửa nhỏ
+        if (this.config.kind === ("dragon" as string)) {
+          const b = this.visibleBounds;
+          effects.dust(this.facing === 1 ? b.x + b.width : b.x, b.y + b.height * 0.35, 2, -this.facing, "#ff9a3c");
+        }
+      }
+    } else if (this.state === "hiccup") {
+      const k = Math.floor((this.stateTime - HICCUP_FIRST) / HICCUP_BEAT);
+      if (k >= this.beat && this.stateTime >= HICCUP_FIRST) {
+        this.beat = k + 1;
+        this.events.push("hic");
+      }
+    } else if (this.state === "pounce" && this.stateTime >= POUNCE_CROUCH) {
+      // vồ tới trước một thân; mép mặt đỡ ở ngay phía trước thì thôi
+      if (this.groundAt(this.centerX + this.facing * this.width, stage, STEP_UP) <= this.y + 2) {
+        this.landSay = "?";
+        this.leap((this.facing * this.width) / POUNCE_LEAP_TIME, -(GRAVITY * POUNCE_LEAP_TIME) / 2);
+        return;
+      }
     } else if (this.state === "shake" && this.effectTimer === 0) {
       // giũ: hạt văng ra hai bên một lần
       this.effectTimer = 1;
@@ -768,6 +897,9 @@ export class Pet {
   /** Chọn state kế tiếp và báo các việc đi kèm (tự gặm, tự dậy, nhảy cẫng). */
   private afterState(): PetState {
     const from = this.state;
+    if (from === "circle") return this.after;
+    if (from === "dustbath" && !this.engaged) return Math.random() < SNEEZE_AFTER_DUST ? "sneeze" : this.has("groom") ? "groom" : "idle";
+    if (from === "eat" && !this.engaged && Math.random() < HICCUP_AFTER_EAT) return "hiccup";
     if (from === "happy" && !this.engaged && this.onFloor && Math.random() < (HOP_CHANCE[this.mood.name] ?? 0)) {
       this.hops = 1;
       this.leap(0, -HOP_SPEED);
@@ -784,7 +916,15 @@ export class Pet {
     if (next === "eat" && !this.engaged) this.events.push("nibble");
     if ((from === "sleep" || from === "lie") && next !== "sleep" && next !== "lie") {
       this.events.push("wakeUp");
-      if (!this.engaged) this.queued = Math.random() < this.zoomChance(WAKE_ZOOMIES) ? "zoomies" : Math.random() < WAKE_SHAKE ? "shake" : null;
+      if (!this.engaged) {
+        const kind = this.config.kind as string;
+        const roll = ROLL_CHANCE * (ROLLERS.has(kind) ? 2 : 1) * (PLAY_LEVEL[this.liveliness] ?? 1);
+        this.queued =
+          Math.random() < this.zoomChance(WAKE_ZOOMIES) ? "zoomies"
+          : Math.random() < WAKE_SHAKE ? "shake"
+          : this.has("roll") && Math.random() < roll ? "roll"
+          : null;
+      }
       // có vươn vai thì để zoomies/giũ lông sau khi vươn vai xong
       if (next === "stretch") return next;
     }
@@ -835,6 +975,8 @@ export class Pet {
       this.dropped = false;
       this.landInto = null;
       this.enter(dizzy ? "dizzy" : land);
+      if (this.landSay && !dizzy) this.say(effects, this.landSay);
+      this.landSay = null;
     }
   }
 
@@ -995,6 +1137,8 @@ export class Pet {
     }
     // rặn: thân nhún lên xuống 1 ô, 4 lần/giây
     if (p >= 1 && this.state === "potty" && Math.floor(this.stateTime * 4) % 2 === 1) s = POTTY_SHIVER;
+    // chúi thấp rình mồi trước khi vồ
+    if (p >= 1 && this.state === "pounce" && this.stateTime < POUNCE_CROUCH) s = POUNCE_SQUASH;
     this.squash = Math.round(s / SQUASH_STEP) * SQUASH_STEP;
   }
 
@@ -1016,19 +1160,34 @@ export class Pet {
   /** Changes whenever the pet would look different on screen. */
   get renderKey(): string {
     const { body, accent } = this.config.colors;
-    return `${frameId(this.animator.frame)}|${this.drawX}|${Math.round(this.y)}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
+    return `${frameId(this.animator.frame)}|${this.drawX}|${Math.round(this.y) - this.lift}|${this.facing}|${this.squash.toFixed(2)}|${this.scale}|${body}|${accent}`;
   }
 
   /** x khi vẽ, bám lưới pixel của sprite: đi chậm thì chỉ vẽ lại khi nhích đủ một ô. */
   private get drawX(): number {
-    const shake = this.state === "shake" ? (Math.floor(this.stateTime * SHAKE_HZ) % 2 === 0 ? 1 : -1) : 0;
-    return (Math.round(this.x / this.scale) + shake) * this.scale;
+    return (Math.round(this.x / this.scale) + this.jitter) * this.scale;
+  }
+
+  /** Độ lệch ngang (ô sprite) của các động tác rung: giũ lông, vẫy mông trước khi vồ, giật lùi khi hắt hơi. */
+  private get jitter(): number {
+    const t = this.stateTime;
+    if (this.state === "shake") return Math.floor(t * SHAKE_HZ) % 2 === 0 ? 1 : -1;
+    if (this.state === "pounce" && t < POUNCE_CROUCH) return Math.floor(t * POUNCE_WIGGLE_HZ) % 2 === 0 ? 1 : -1;
+    if (this.state === "sneeze" && t >= SNEEZE_RECOIL[0] && t < SNEEZE_RECOIL[1]) return -this.facing;
+    return 0;
+  }
+
+  /** px nhấc khỏi mặt đỡ: mỗi nhịp nấc nảy lên một ô. */
+  private get lift(): number {
+    if (this.state !== "hiccup") return 0;
+    const t = this.stateTime - HICCUP_FIRST;
+    return t >= 0 && t % HICCUP_BEAT < HICCUP_LIFT ? this.scale : 0;
   }
 
   /** Screen area the sprite image is drawn into. */
   get drawRect(): Rect {
     const x = this.drawX;
-    const y = Math.round(this.y);
+    const y = Math.round(this.y) - this.lift;
     if (this.squash === 0) return { x, y, width: this.width, height: this.height };
     // neo ở đáy giữa sprite; làm tròn ra ngoài để dirty-rect phủ hết vùng vẽ
     const sy = 1 - this.squash;

@@ -46,7 +46,7 @@ pets.sync(loadConfig());
 onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
 
 attachPetPointer(stage.canvas, pets, clickThrough);
-// thử nhanh trong devtools: pets.debug("poop" | "pee" | "zoomies" | "shake", chỉ số pet), pets.event("sleigh" | "snow" | "ufo")
+// thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo")
 if (DEBUG) Object.assign(window, { pets });
 window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.

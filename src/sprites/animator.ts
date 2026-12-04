@@ -4,6 +4,8 @@ import type { Animation, AnyAnimationName, Frame, PetSpriteSet } from "./types";
 export class Animator {
   private current: AnyAnimationName = "idle";
   private time = 0;
+  /** Hệ số tốc độ phát (lăn bụng chạy chậm một nửa). */
+  speed = 1;
 
   constructor(private readonly sprites: PetSpriteSet) {}
 
@@ -23,7 +25,7 @@ export class Animator {
   }
 
   update(dt: number): void {
-    this.time += dt;
+    this.time += dt * this.speed;
   }
 
   /** True once a non-looping animation has shown its last frame. */

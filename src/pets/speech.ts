@@ -86,12 +86,27 @@ const EVENT_MOOD: Partial<Record<PetEvent, MoodEvent>> = {
   disgust: "disgust",
   zoomies: "zoomies",
   shake: "shake",
+  toy: "toy",
+  scratch: "scratch",
+  roll: "roll",
+  pounce: "pounce",
+  drink: "drink",
+  sneeze: "sneeze",
+  hiccup: "hiccup",
+  dustbath: "dustbath",
 };
 const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   relieved: "relieved",
   disgust: "disgust",
   zoomies: "zoomies",
   shake: "shake",
+  toy: "toy",
+  scratch: "scratch",
+  roll: "roll",
+  drink: "drink",
+  sneeze: "sneeze",
+  dustbath: "dustbath",
+  perch: "perch",
   pat: "pat",
   eat: "eat",
   lostFood: "lostFood",
@@ -105,7 +120,9 @@ const EVENT_TOPIC: Partial<Record<PetEvent, EventTopic>> = {
   chase: "chase",
 };
 /** Sự kiện pet tự gặp (không do người dùng): theo giãn cách toàn màn hình như câu tâm trạng. */
-const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss", "relieved", "disgust", "zoomies", "shake"]);
+const AMBIENT = new Set<EventTopic>(["wakeUp", "climb", "butterflyMiss", "relieved", "disgust", "zoomies", "shake", "toy", "scratch", "roll", "drink", "dustbath", "perch"]);
+/** Câu là phản hồi chính của hành động: luôn hiện, không xét xác suất. */
+const ALWAYS = new Set<PetEvent>(["sneeze"]);
 /** Người dùng can thiệp: hủy hội thoại của con đó. */
 const USER_EVENTS = new Set<PetEvent>(["pat", "sulk", "thrown", "drag", "dragSleeping", "woken", "summon", "chase"]);
 
@@ -233,6 +250,10 @@ export class SpeechDirector {
   // ---- sự kiện -------------------------------------------------------------
 
   private onEvent(pet: Pet, ev: PetEvent): void {
+    if (ev === "hic") {
+      if (this.settings.talk && !this.isSilenced(pet) && pet.canTalk) pet.say(this.effects, "hic", 0.9, { bg: TONES[pet.moodName] });
+      return;
+    }
     const moodEv = EVENT_MOOD[ev];
     const tooMuch = moodEv ? pet.mood.apply(moodEv, this.clock) : false;
     this.refresh(pet);
@@ -248,7 +269,7 @@ export class SpeechDirector {
       return;
     }
     const topic = tooMuch ? "patTooMuch" : EVENT_TOPIC[ev];
-    if (topic) this.eventLine(pet, topic, ev === "drag" || ev === "dragSleeping");
+    if (topic) this.eventLine(pet, topic, ev === "drag" || ev === "dragSleeping", ALWAYS.has(ev));
   }
 
   /** Câu sự kiện: theo xác suất p_event, cooldown ngắn 8 giây mỗi pet, không bị giãn cách toàn màn hình chặn. */
