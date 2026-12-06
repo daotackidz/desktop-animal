@@ -406,7 +406,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     whole(g),
     wallFoot(32 + REACH[f]),
     ...head(21, 0 + by, { eyes: f === 4 ? "blink" : "open" }),
-    flipper([36, 25 + by], -15 + REACH[f] * 6, 10, 2.4),
+    flipper([36, 28 + by], -15 + REACH[f] * 6, 10, 2.4),
   ]);
 });
 

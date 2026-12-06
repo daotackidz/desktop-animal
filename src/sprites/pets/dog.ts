@@ -33,7 +33,7 @@ const EARS: Record<Ears, [Point[], Point[]]> = {
   flop: [[[1, 1], [6, 0], [5, 6], [3, 13], [-2, 12], [-3, 6]], [[18, 1], [23, 1], [27, 6], [26, 12], [23, 9]]],
   perk: [[[1, 1], [6, 0], [4, 5], [-1, 8], [-4, 6], [-3, 2]], [[18, 1], [23, 0], [27, 3], [27, 8], [24, 6]]],
   back: [[[1, 1], [6, 0], [3, 5], [-4, 7], [-5, 3]], [[18, 1], [23, 1], [23, 5], [19, 4]]],
-  flap: [[[1, 1], [6, 0], [4, -4], [0, -5]], [[18, 1], [23, 1], [27, 6], [26, 12], [23, 9]]],
+  flap: [[[0, 6], [8, 3], [6, -4], [1, -5], [-1, 0]], [[18, 1], [23, 1], [27, 6], [26, 12], [23, 9]]],
 };
 
 interface Face {
@@ -404,7 +404,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     wallLeg(true, [39, 32 + by], 35 + a),
     tail([[34, 32 + by], [31, 35], [29 + [0, 1, 2, 1, 0, -1][f], 37]]),
     whole(g),
-    ...head({ ears: f === 2 ? "perk" : "flop", mouth: f % 3 ? "w" : "tongue" }, 21, 1 + by),
+    ...head({ ears: f === 2 ? "perk" : "flop", mouth: f % 3 ? "w" : "tongue" }, 21, 3 + by),
     wallLeg(false, [41, 20 + by], 16 + a),
     wallLeg(false, [41, 33 + by], 36 + c),
   ]);
@@ -478,15 +478,18 @@ const squat = [squatFrame(0, "open"), squatFrame(1, "lid")];
 /** Sủa: đầu ngửa sát mép trên, thân hạ `sink` để cổ vươn dài thêm; `puff` phồng ngực 1px. Bàn chân giữ cột như idle. */
 function callFrame(sink: number, hx: number, puff: number, face: Face): Frame {
   const by = 20 + sink;
-  const neck = layer();
-  put(neck, stroke([[25, by + 4], [hx + 9, 13]], 7), "b");
-  shade(neck);
+  // Cổ và thân chung một lớp để không có viền ngăn ở chỗ nối.
+  const bw = 22, bh = 13 + puff, bx = 8, byy = by - puff;
+  const torso = layer();
+  put(torso, ellipse(bx + bw / 2, byy + bh / 2, bw / 2, bh / 2, 2.3), "b");
+  put(torso, stroke([[25, by + 4], [hx + 9, 13]], 7), "b");
+  shade(torso);
+  put(torso, ellipse(bx + bw * 0.78, byy + bh * 0.75, bw * 0.24, bh * 0.45), "a", true);
   return compose(W, H, [
     leg(true, [16, by + 9], [16, FLOOR]),
     leg(true, [26, by + 9], [26, FLOOR]),
     tail(wagTail(8, by, 3)),
-    body(8, by - puff, 22, 13 + puff),
-    whole(neck),
+    whole(torso),
     leg(false, [13, by + 10], [13, FLOOR]),
     leg(false, [23, by + 10], [23, FLOOR]),
     ...head(face, hx, 0),

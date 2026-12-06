@@ -137,9 +137,9 @@ function setFullscreen(on: boolean): void {
   fullscreen = on;
   applyVisibility();
 }
-listen<boolean>("overlay-visible", (e) => {
-  pets.events.setHidden(!e.payload);
-  userHidden = !e.payload;
+listen("tray-toggle", () => {
+  userHidden = !userHidden;
+  pets.events.setHidden(userHidden);
   applyVisibility(true);
 }).catch((err) => console.error(err));
 listen(SUMMON_EVENT, () => {

@@ -26,6 +26,7 @@ const BALL_LIFE = 60; // s không ai (người dùng) chạm thì bóng mất
 const BALL_JOB = 20; // s tối đa một con theo bóng liên tục
 const BALL_PUSHES: [number, number] = [3, 5];
 const BALL_DROP_TRIES = 8;
+const BALL_LEDGE_WAIT = 4; // s bóng nằm yên trên mép cửa sổ rồi mới lăn xuống
 const BALL_REPEAT_PENALTY = 400; // px: ưu tiên con khác con vừa đẩy
 const TOY_PUSHES: [number, number] = [2, 4];
 const TOY_PLAY: [number, number] = [1, 2];
@@ -103,6 +104,7 @@ export class PlayDirector {
   /** Đồ chơi hiện tại là quả bóng người dùng thả (F8): sống 60 s, nhiều con lần lượt đẩy. */
   private ballMode = false;
   private lastPlayer: Pet | null = null;
+  private perchedSince: number | null = null;
 
   constructor(
     private readonly stage: Stage,
@@ -364,7 +366,15 @@ export class PlayDirector {
     if (!t || !this.ballMode) return;
     this.clock = clock;
     this.checkToySurface();
-    if (this.job || this.held || this.airborne || Math.abs(t.y - this.stage.height) > SAME_LEVEL) return;
+    if (this.job || this.held || this.airborne) {
+      this.perchedSince = null;
+      return;
+    }
+    if (Math.abs(t.y - this.stage.height) > SAME_LEVEL) {
+      this.rollOffLedge(t);
+      return;
+    }
+    this.perchedSince = null;
     let best: Pet | null = null;
     let bestCost = Infinity;
     for (const p of pets) {
@@ -379,6 +389,25 @@ export class PlayDirector {
     best.engaged = true;
     this.lastPlayer = best;
     this.job = { kind: "toy", pet: best, phase: "chase", time: 0, wait: rand(...TOY_PLAY), pushes: Math.round(rand(...BALL_PUSHES)), item: t, side: 1, wall: null, done: 0 };
+  }
+
+  /** Bóng nằm yên trên mép cửa sổ quá BALL_LEDGE_WAIT s thì lăn qua mép gần nhất để rơi xuống sàn. */
+  private rollOffLedge(t: GroundItem): void {
+    if (this.perchedSince === null) this.perchedSince = this.clock;
+    if (this.clock - this.perchedSince < BALL_LEDGE_WAIT) return;
+    this.perchedSince = null;
+    const edge = (dir: 1 | -1): number => {
+      let x = t.x;
+      while (x > 0 && x < this.stage.width && this.surfaceAt(x, t.y)) x += dir * 4;
+      return x;
+    };
+    const left = edge(-1);
+    const right = edge(1);
+    const dir = t.x - left <= right - t.x ? -1 : 1;
+    this.ground.move(t, dir === -1 ? left : right, t.y, Math.floor(t.x / (t.cell * 3)));
+    this.airborne = true;
+    this.tvx = dir * 40;
+    this.tvy = 0;
   }
 
   // ---- mài móng (Z3) ------------------------------------------------------------

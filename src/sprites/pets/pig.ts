@@ -395,9 +395,10 @@ const BALL = (() => {
   put(g, ellipse(11, 11, 10, 10), "b");
   put(g, polygon([[4, 6], [3, 0.5], [9, 3]]), "b");
   put(g, ellipse(13, 15, 6.5, 4.5), "a");
-  put(g, ellipse(17.5, 9.5, 3, 2.8), "a");
-  put(g, [[16, 9], [18, 9], [16, 10], [18, 10]], "s");
-  stamp(g, ["o..o", ".oo."], 10, 7);
+  put(g, ellipse(17.5, 9.5, 3.4, 3.2), "o");
+  put(g, ellipse(17.5, 9.5, 2.5, 2.3), "a");
+  put(g, [[16, 9], [18, 9], [16, 10], [18, 10]], "o");
+  stamp(g, ["oo", "oo", "oo"], 10, 7);
   put(g, [[8, 11], [9, 11]], "p");
   for (const [x, y] of [[8, 18], [12, 19], [16, 18]] as Point[]) put(g, [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]], "s");
   put(g, [[2, 13], [1, 12], [1, 10], [3, 10]], "s");
@@ -427,7 +428,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
   const by = f % 3 === 1 ? -1 : 0;
   const [t, farEar, body, sn, nearEar] = blob({
     b: [37, 27 + by, 7.5, 10],
-    h: [31.5, 14 + by],
+    h: [31.5, 17],
     eyes: f === 4 ? "blink" : "open",
     ears: f === 2 ? "flop" : "up",
     tilt: f % 2 ? -1 : 0,

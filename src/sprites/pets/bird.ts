@@ -7,7 +7,7 @@ const H = 40;
 const FLOOR = H - 2;
 
 type Eyes = "open" | "blink" | "happy" | "sleep" | "wide" | "lid" | "dizzy";
-type Beak = "shut" | "open" | "down";
+type Beak = "shut" | "open" | "down" | "tuck";
 
 const EYE: Record<Eyes, string[]> = {
   open: [".eee.", "ewwee", "ewwee", "eeeee", "eeewe", ".eee."],
@@ -62,6 +62,7 @@ function beakGrid(b: Beak): Grid {
     put(g, polygon([[0, 4], [4, 4.6], [0, 5.6]]), "y");
   }
   if (b === "down") put(g, polygon([[0, 0], [3.5, 0], [1.5, 5]]), "y");
+  if (b === "tuck") put(g, polygon([[0, 0], [5.5, 0.5], [5, 2.5], [3.5, 4.5]]), "y");
   return g;
 }
 
@@ -72,7 +73,7 @@ function head(x0: number, y0: number, face: Face = {}, flip = false): Part[] {
   const h = headGrid(face);
   const beak = face.beak ?? "shut";
   if (flip) return [part(mirror(h), x, y)];
-  return [part(h, x, y), part(beakGrid(beak), x + (beak === "down" ? 16 : 19), y + (beak === "down" ? 15 : 10))];
+  return [part(h, x, y), part(beakGrid(beak), x + (beak === "down" || beak === "tuck" ? 16 : 19), y + (beak === "down" || beak === "tuck" ? 15 : 10))];
 }
 
 /** Thân tròn, bụng accent. */
@@ -407,7 +408,7 @@ const yawn = ([
 
 // Rỉa cánh: đầu quay nghiêng sang cánh phải, mỏ chúc xuống chạm lông cánh, cánh xoè nhẹ; mỏ trượt lên xuống.
 const groom = ([[7, 1, "happy"], [8, 0.9, "sleep"], [9, 0.8, "happy"], [8, 0.9, "sleep"]] as [number, number, Eyes][]).map(([y, lift, eyes]) =>
-  perch({ lift, headParts: head(18, y, { eyes, beak: "down" }) }),
+  perch({ lift, headParts: head(18, y, { eyes, beak: "tuck" }) }),
 );
 
 // Ngồi xổm: thân hạ, đầu chúi về trước, đuôi chổng lên; chân giữ cột như idle.

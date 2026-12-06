@@ -321,6 +321,28 @@ const groom = [0, 1, 2, 1].map((k) =>
 
 const dizzy = [0, 1, 0, -1].map((s, i) => upright({ eyes: "dizzy", ears: i % 2 ? "flop" : "back", mouth: "open" }, { hdx: s }));
 
+/** Xoay các part theo chiều kim đồng hồ `deg` độ quanh (cx, cy), lấy mẫu ngược để không bị lỗ. */
+function tiltParts(parts: Part[], deg: number, cx: number, cy: number, after?: (g: Grid) => void): Part[] {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return parts.map((p) => {
+    const src = layer();
+    p.px.forEach((row, ry) => [...row].forEach((ch, rx) => ch !== "." && put(src, [[p.x + rx, p.y + ry]], ch)));
+    const g = layer();
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        const sx = Math.floor(cx + dx * c + dy * s);
+        const sy = Math.floor(cy - dx * s + dy * c);
+        if (src[sy]?.[sx] && src[sy][sx] !== ".") g[y][x] = src[sy][sx];
+      }
+    after?.(g);
+    return whole(g);
+  });
+}
+
 /** Đào: đứng, mông nhô cao, đầu cúi sát đất, hai chân trước cào xen kẽ. */
 const SCRAPE: [Point, Point][] = [[[42, 37], [34, 36]], [[39, 34], [37, 37]], [[34, 36], [42, 37]], [[37, 37], [39, 34]]];
 const dig = SCRAPE.map(([near, far], k) => {
@@ -337,7 +359,9 @@ const dig = SCRAPE.map(([near, far], k) => {
     shin(17, false),
     foot(15, 37, 22, 37),
     puff(6, 13.5 + (k % 2)),
-    ...head({ eyes: "happy", ears: "back", mouth: k % 2 ? "chew" : "w" }, 20, 13),
+    ear(34, 19, -85, true),
+    ...tiltParts([head({ eyes: "happy", ears: "back", mouth: k % 2 ? "chew" : "w" }, 20, 15)[1]], 40, 33, 25, (t) => put(t, [[33, 22], [34, 23], [35, 23], [36, 24]], "o")),
+    ear(32, 19, -80, false),
     paw(33, 29, far[0] + 1, far[1], true),
     paw(31, 30, near[0], near[1]),
   ]);

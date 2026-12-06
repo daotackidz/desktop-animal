@@ -370,6 +370,14 @@ export class SpeechDirector {
     this.queue(pet, text, "event", { style: { bg: TONES[mood] } });
   }
 
+  /** F10: bong bóng bánh; lời thoại bật thì kèm câu đói, tắt thì chỉ còn icon. Trả về false nếu pet đang bị tắt tiếng. */
+  hungry(pet: Pet): boolean {
+    if (this.isSilenced(pet)) return false;
+    if (this.settings.talk) this.queue(pet, `🍰 ${this.draw("mood:hungry", MOOD_LINES.hungry)}`, "mood", { style: { bg: TONES.hungry } });
+    else pet.say(this.effects, "🍰", 2.5, { bg: TONES.hungry });
+    return true;
+  }
+
   // ---- hội thoại 2 con ------------------------------------------------------
 
   /** Mở một cuộc hội thoại (A nói trước). Có `tag` thì dùng kịch bản của tương tác đó. */

@@ -90,7 +90,7 @@ const DEFS: readonly EventDef[] = [
   { id: "leaves", group: "weather", festive: false, weather: true, weight: (d) => (month(d) >= 9 && month(d) <= 11 ? 1 : 0), make: (host) => new LeavesScene(host) },
   { id: "meteor", group: "weather", festive: false, weather: true, weight: (d) => (night(d) ? 0.5 : 0), make: (host) => new MeteorScene(host) },
   { id: "firefly", group: "weather", festive: false, weather: true, weight: (d) => (hourIn(d, 19, 23) && month(d) >= 4 && month(d) <= 9 ? 1 : 0), make: (host) => new FireflyScene(host) },
-  { id: "flock", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new FlockScene(host) },
+  { id: "flock", group: "fun", festive: false, weather: false, weight: (d) => (hourIn(d, 6, 18) ? 1 : 0), make: (host) => new FlockScene(host) },
   { id: "bubbles", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new BubbleScene(host) },
   { id: "guest", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => createGuest(host) },
 ];

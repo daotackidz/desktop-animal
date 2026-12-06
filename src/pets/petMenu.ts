@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { loadConfig, saveConfig, SELECT_PET_KEY } from "../config";
 import { SPRITE_SETS } from "../sprites/registry";
+import { satietyDots } from "./hunger";
 import { MOOD_LABELS } from "./phrases";
 import type { Pet } from "./pet";
 import type { PetManager } from "./petManager";
@@ -12,10 +13,12 @@ export async function openPetMenu(pet: Pet, manager: PetManager): Promise<void> 
   const chasing = pet.state === "chase";
   const silenced = manager.speech.isSilenced(pet);
   const waste = manager.wasteCount;
+  const dots = satietyDots(pet.mood.full);
   const menu = await Menu.new({
     items: [
       { text: pet.config.name.trim() || SPRITE_SETS[pet.config.kind].name, enabled: false },
       { text: `Tâm trạng: ${MOOD_LABELS[pet.moodName]}`, enabled: false },
+      ...(manager.hunger.enabled ? [{ text: `No: ${"●".repeat(dots)}${"○".repeat(5 - dots)}`, enabled: false }] : []),
       { item: "Separator" },
       { text: "Cho ăn", action: () => manager.feedPet(pet) },
       { text: sleeping ? "Thức dậy" : "Đi ngủ", action: () => pet.toggleSleep() },

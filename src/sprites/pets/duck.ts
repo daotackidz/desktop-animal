@@ -334,7 +334,7 @@ const PECK: [number, number][] = [[0, 4], [1, 4], [0, 3], [1, 3], [0, 3], [1, 2]
 const eat = PECK.map(([down, n], i) =>
   pose(
     down
-      ? { tilt: 12, hdx: -3, hdy: 9, bill: "down", eyes: "happy", tailA: 18, extra: [weed(n)] }
+      ? { tilt: 12, hdx: -3, hdy: 10, bill: "down", eyes: "happy", tailA: 18, extra: [weed(n)] }
       : { hdx: 1, hdy: i % 4 === 0 ? 1 : 2, eyes: i === 6 ? "blink" : "open", tailA: 8, extra: [weed(n)] },
   ),
 );
@@ -427,7 +427,7 @@ const climb = [0, 1, 2, 3, 4, 5].map((f) => {
     whole(g),
     grip(28 + REACH[f]),
     ...head(21, 2 + by, { eyes: f === 4 ? "blink" : "open" }),
-    wing([30, 20 + by], CLIMB_WING[f], 11, 4),
+    wing([30, 23 + by], CLIMB_WING[f], 11, 4),
   ]);
 });
 

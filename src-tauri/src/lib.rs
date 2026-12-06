@@ -15,6 +15,9 @@ const SETTINGS_LABEL: &str = "settings";
 const CURSOR_POLL_INTERVAL: Duration = Duration::from_millis(33);
 /// Re-check the work area about once per second (in cursor-poll ticks).
 const WORK_AREA_CHECK_TICKS: u32 = 30;
+/// Overlay đang ẩn: các tracker chỉ dò thưa, riêng phần toàn màn hình vẫn chạy để hiện lại được.
+const HIDDEN_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const VISIBLE_CHECK_TICKS: u32 = 10;
 
 /// Cursor position relative to the overlay window, in CSS (logical) pixels.
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -100,11 +103,19 @@ fn spawn_cursor_tracker(app: AppHandle) {
         // event loop, so refresh it only on the periodic work-area check.
         let mut geometry: Option<(PhysicalPosition<i32>, f64)> = None;
         let mut ticks: u32 = 0;
+        let mut hidden = false;
         loop {
-            thread::sleep(CURSOR_POLL_INTERVAL);
+            thread::sleep(if hidden { HIDDEN_POLL_INTERVAL } else { CURSOR_POLL_INTERVAL });
             let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
                 break;
             };
+            // Hỏi trạng thái hiện/ẩn thưa thôi vì mỗi lần là một vòng khứ hồi tới event loop.
+            if hidden || ticks % VISIBLE_CHECK_TICKS == 0 {
+                hidden = !window.is_visible().unwrap_or(true);
+            }
+            if hidden {
+                continue;
+            }
             if ticks % WORK_AREA_CHECK_TICKS == 0 || geometry.is_none() {
                 let _ = fit_overlay_to_work_area(&window);
                 geometry = window.inner_position().ok().zip(window.scale_factor().ok());
@@ -435,11 +446,27 @@ fn spawn_platform_tracker(app: AppHandle) {
         let mut last_walls: Option<Vec<Wall>> = None;
         let mut geometry = None;
         let mut ticks: u32 = 0;
+        let mut hidden = false;
         loop {
-            thread::sleep(PLATFORM_POLL_INTERVAL);
+            thread::sleep(if hidden { HIDDEN_POLL_INTERVAL } else { PLATFORM_POLL_INTERVAL });
             let Some(window) = app.get_webview_window(OVERLAY_LABEL) else {
                 break;
             };
+            let was_hidden = hidden;
+            hidden = !window.is_visible().unwrap_or(true);
+            if hidden {
+                // Chỉ giữ phần dò toàn màn hình; danh sách cửa sổ gửi lại ngay khi overlay hiện.
+                let state = fullscreen_busy();
+                if last_busy != Some(state) {
+                    let _ = window.emit("busy-changed", BusyPayload { busy: state.0, fullscreen: state.1 });
+                    last_busy = Some(state);
+                }
+                continue;
+            }
+            if was_hidden {
+                geometry = None;
+                ticks = 0;
+            }
             if ticks.is_multiple_of(PLATFORM_GEOMETRY_TICKS) || geometry.is_none() {
                 geometry = match (
                     window.inner_position(),
@@ -639,10 +666,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "ball" => drop_ball(app),
             "summon" => summon_all(app),
             "toggle" => {
+                // JS giữ cờ userHidden và quyết định ẩn/hiện, kể cả khi đang tự ẩn vì toàn màn hình.
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
-                    let show = !window.is_visible().unwrap_or(false);
-                    let _ = if show { window.show() } else { window.hide() };
-                    let _ = window.emit("overlay-visible", show);
+                    let _ = window.emit("tray-toggle", ());
                 }
             }
             "quit" => app.exit(0),

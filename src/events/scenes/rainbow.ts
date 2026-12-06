@@ -6,7 +6,7 @@ const FADE_IN = 2;
 const HOLD = 15;
 const FADE_OUT = 3;
 const LEVELS = 6; // số bậc alpha: key chỉ đổi tối đa 6 lần mỗi chiều
-const MAX_ALPHA = 0.55;
+const MAX_ALPHA = 0.45;
 const PAD = 4;
 
 /** Cung 7 màu vẽ một lần ra canvas, chỉ đổi alpha theo 6 bậc. */
@@ -38,7 +38,7 @@ export class RainbowScene implements EventScene {
 
   constructor(private readonly host: SceneHost) {
     const { width: W, height: H } = host.stage;
-    const R = Math.round(clamp(Math.min(W * 0.28, H * 0.55), 120, 700));
+    const R = Math.round(clamp(Math.min(W * 0.2, H * 0.25), 90, 360));
     const band = Math.max(4, Math.round(R * 0.045));
     this.cx = Math.round(rand(Math.min(R + 10, W / 2), Math.max(W - R - 10, W / 2)));
     this.rect = { x: this.cx - R - PAD, y: H - R - PAD, width: 2 * R + 2 * PAD, height: R + PAD };

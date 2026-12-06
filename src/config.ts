@@ -44,7 +44,14 @@ export interface AppConfig {
   daily: boolean;
   /** Tự ẩn pet khi có ứng dụng toàn màn hình hoặc đang trình chiếu. */
   autoHide: boolean;
+  /** Pet đói dần và nhớ chủ (chỉ biểu hiện, không có hậu quả xấu). */
+  hunger: boolean;
+  /** Số giờ từ no tới đói. */
+  hungerHours: HungerHours;
 }
+
+export type HungerHours = 2 | 4 | 8;
+export const HUNGER_HOURS: readonly HungerHours[] = [8, 4, 2];
 
 export type TalkLang = "vi" | "en" | "mix";
 export const TALK_LANGS: readonly TalkLang[] = ["vi", "en", "mix"];
@@ -92,7 +99,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true, quiet: false, daily: true, autoHide: true };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true, quiet: false, daily: true, autoHide: true, hunger: true, hungerHours: 4 };
 }
 
 const DEFAULT_TALK = { talk: true, talkLang: "vi" as TalkLang, reminders: false, onlineLines: false };
@@ -142,6 +149,8 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     quiet: (raw as AppConfig).quiet === true,
     daily: (raw as AppConfig).daily !== false,
     autoHide: (raw as AppConfig).autoHide !== false,
+    hunger: (raw as AppConfig).hunger !== false,
+    hungerHours: HUNGER_HOURS.includes((raw as AppConfig).hungerHours) ? (raw as AppConfig).hungerHours : 4,
   };
 }
 

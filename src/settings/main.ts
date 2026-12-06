@@ -219,6 +219,12 @@ const ui = new SettingsUi(document.getElementById("app")!, {
     Object.assign(config, patch);
     persistNow();
   },
+
+  setHunger(patch) {
+    Object.assign(config, patch);
+    renderAll();
+    persistNow();
+  },
 });
 
 renderAll();
@@ -258,6 +264,8 @@ onConfigChanged((next) => {
   config.quiet = next.quiet;
   config.daily = next.daily;
   config.autoHide = next.autoHide;
+  config.hunger = next.hunger;
+  config.hungerHours = next.hungerHours;
   if (!selectedPet()) selectedId = config.pets[0]?.id ?? null;
   renderAll();
 }).catch((err: unknown) => console.error(err));

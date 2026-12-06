@@ -7,6 +7,7 @@ import { EventDirector } from "../events/director";
 import type { EventId } from "../events/scene";
 import { GroundItems, type GroundItem } from "../effects/groundItems";
 import { spriteCache } from "../sprites/spriteCache";
+import { Hunger } from "./hunger";
 import { GRAVITY, Pet } from "./pet";
 import { CALLS } from "./phrases";
 import { PlayDirector } from "./play";
@@ -63,7 +64,7 @@ const LEAF_MONTH = 8; // getMonth() từ tháng 9
 export type DebugAction =
   | "poop" | "pee" | "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn"
   | "toy" | "scratch" | "drink" | "perch" | "butterfly" | "leaf" | "soap"
-  | "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate" | "ride";
+  | "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate" | "ride" | "hungry";
 
 type InteractionKind = "leapfrog" | "groom" | "ride" | "butterfly";
 
@@ -125,6 +126,7 @@ export class PetManager {
   readonly play: PlayDirector;
   readonly species: SpeciesDirector;
   readonly events: EventDirector;
+  readonly hunger = new Hunger();
 
   constructor(private readonly stage: Stage) {
     this.effects = new Effects(stage);
@@ -161,6 +163,7 @@ export class PetManager {
     this.hiddenIds = new Set(config.pets.filter((cfg) => cfg.hidden).map((cfg) => cfg.id));
     spriteCache.prune(visible);
     this.level = config.liveliness;
+    this.hunger.configure(config.hunger, config.hungerHours); // trước adopt: restore cần tốc độ đói
     for (const pet of this.pets) {
       pet.liveliness = config.liveliness;
       this.speech.adopt(pet);
@@ -205,6 +208,7 @@ export class PetManager {
     this.contagiousYawn();
     this.events.update(dt, this.clock, cursor);
     this.speech.update(dt, this.clock, this.pets, cursor);
+    this.hunger.step(dt, this.clock, this.pets, cursor, this.speech);
     this.effects.update(dt);
     this.ground.update(dt);
   }
@@ -804,7 +808,7 @@ export class PetManager {
    * Thử nhanh từ console (bật DEBUG_KEY); `index`: pet thứ mấy.
    * Vệ sinh: "poop" | "pee"; pet tự làm: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn";
    * vật thể: "toy" | "scratch" | "drink" | "perch"; đặc trưng loài: "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate";
-   * "ride": pet `index` đậu lên lưng con khác ở gần; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
+   * "hungry": ép pet đói lâu; "ride": pet `index` đậu lên lưng con khác ở gần; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
    */
   debug(action: DebugAction, index = 0): boolean {
     const pet = this.pets[index];
@@ -812,6 +816,11 @@ export class PetManager {
     if (action === "toy" || action === "scratch" || action === "drink" || action === "perch") return this.play.start(action, pet);
     if (action === "wallow" || action === "swim" || action === "worm" || action === "call" || action === "crow") return this.species.start(action, pet);
     if (action === "slide" || action === "ruminate") return pet.act(action);
+    if (action === "hungry") {
+      pet.mood.full = 10; // đói lâu: bong bóng bánh và đi tìm chủ (nếu tính năng đang bật)
+      pet.mood.refresh(this.clock, this.pets.length <= 1);
+      return true;
+    }
     if (action === "ride") {
       if (this.interactions.length > 0) return false;
       return this.pets.some((bearer) => bearer !== pet && this.tryRide(bearer, pet, true));

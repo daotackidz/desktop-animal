@@ -68,7 +68,10 @@ const STORAGE_KEY = "desktop-animal.mood.v1";
 const FULL_FLOOR = 35;
 const LONG_ABSENCE = 8 * 3600; // s
 
-const clamp100 = (v: number) => Math.min(100, Math.max(0, v));
+/** F10: điểm "no" mất mỗi giây khi bật tính năng đói; 0 = tắt, dùng cách trôi cũ. */
+export const hungerState = { perSec: 0 };
+
+const clamp100 =(v: number) => Math.min(100, Math.max(0, v));
 
 export interface MoodSnapshot {
   vui: number;
@@ -104,7 +107,7 @@ export class Mood {
     const [h, e, f, b, a, x] = EFFECT[ev];
     this.happy = clamp100(this.happy + h);
     this.energy = clamp100(this.energy + e);
-    this.full = clamp100(this.full + f);
+    this.full = ev === "eat" && hungerState.perSec > 0 ? 100 : clamp100(this.full + f);
     this.bored = clamp100(this.bored + b);
     this.annoyed = clamp100(this.annoyed + a);
     if (x) this.excitedUntil = now + EXCITED_TIME;
@@ -119,7 +122,7 @@ export class Mood {
     this.happy += Math.sign(50 - this.happy) * Math.min(0.5, Math.abs(50 - this.happy));
     const drain = RESTING.has(state) ? -0.6 : ACTIVE.has(state) ? 0.25 : 0.1;
     this.energy = clamp100(this.energy - drain * (night && drain > 0 ? 2 : 1));
-    this.full = clamp100(this.full - 0.05);
+    this.full = clamp100(this.full - (hungerState.perSec > 0 ? hungerState.perSec * 5 : 0.05));
     if (now - this.lastEvent >= QUIET_BORED) this.bored = clamp100(this.bored + 0.2);
     this.annoyed = clamp100(this.annoyed - 1);
   }
@@ -146,7 +149,9 @@ export class Mood {
     const away = Math.max(0, (Date.now() - s.t) / 1000);
     this.happy = clamp100(s.vui);
     this.energy = 80;
-    this.full = clamp100(Math.max(Math.min(s.no, FULL_FLOOR), s.no - away * 0.005));
+    this.full = clamp100(
+      hungerState.perSec > 0 ? s.no - away * hungerState.perSec : Math.max(Math.min(s.no, FULL_FLOOR), s.no - away * 0.005),
+    );
     this.bored = 30;
     this.annoyed = 0;
     return away >= LONG_ABSENCE;

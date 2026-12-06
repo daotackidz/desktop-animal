@@ -366,20 +366,19 @@ const eat = PECK.map(([down, n], i) =>
   ),
 );
 
-// Gáy ò ó o: hít vào (ưỡn ngực, xoè cánh) → ngửa cổ há mỏ gáy → hạ xuống.
-const CROW: Pose[] = [
-  {},
-  { squash: 1, hdx: -1, hdy: 1, wingA: 175 },
-  { dy: -1, hdx: -2, hdy: 0, wingA: 195, farWingA: 210, tailA: 4, eyes: "happy" },
-  { dy: -1, hdx: -2, hdy: 0, wingA: 200, farWingA: 215, tailA: 6, eyes: "happy", beak: "crow", jig: -1 },
-  { dy: -1, hdx: -2, hdy: 0, wingA: 205, farWingA: 220, tailA: 6, eyes: "happy", beak: "crow", jig: 1 },
-  { dy: -1, hdx: -2, hdy: 0, wingA: 200, farWingA: 215, tailA: 6, eyes: "happy", beak: "crow", jig: -1 },
-  { dy: -1, hdx: -1, hdy: 0, wingA: 195, farWingA: 210, tailA: 4, eyes: "happy", beak: "open" },
-  { hdx: 0, hdy: 0, wingA: 180 },
-  {},
-  {},
+// Nhảy tưng vỗ cánh đuổi bắt vật vô hình: chân nhấc đúng độ cao thân, đáp xuống thì mổ chúi tới; lần nhảy thứ hai co một chân (lò cò).
+const HOP = (dy: number, tuck = 0): [Point, Point] => [[0, -dy], [0, -dy + tuck]];
+const PLAY: Pose[] = [
+  { squash: 1, hdx: 1, hdy: 1, wingA: 178, tailA: -4 },
+  { dy: -2, feet: HOP(-2), hdx: 1, hdy: 2, wingA: 215, farWingA: 230, tailA: -6, eyes: "happy" },
+  { dy: -3, feet: HOP(-3), hdx: 2, hdy: 3, wingA: 240, farWingA: 255, wingOver: true, shoulderDx: -4, tailA: -10, eyes: "happy", beak: "open", jig: 1 },
+  { dy: -2, feet: HOP(-2), hdx: 2, hdy: 2, wingA: 200, farWingA: 215, tailA: -6, eyes: "happy" },
+  { squash: 1, hdx: 2, hdy: 2, wingA: 190, tailA: -2, beak: "open" },
+  { dy: -2, feet: HOP(-2, 3), hdx: 1, hdy: 2, wingA: 225, farWingA: 240, tailA: -6, eyes: "happy" },
+  { dy: -3, feet: HOP(-3, 3), hdx: 1, hdy: 3, wingA: 245, farWingA: 260, wingOver: true, shoulderDx: -4, tailA: -10, eyes: "happy", beak: "open", jig: -1 },
+  { dy: -1, feet: HOP(-1, 2), hdx: 1, hdy: 1, wingA: 200, farWingA: 215, tailA: -4, eyes: "happy" },
 ];
-const play = CROW.map((p) => pose(p));
+const play = PLAY.map((p) => pose(p));
 
 // Ngồi xổm đi vệ sinh: thân hạ, chúi về trước, đuôi chổng lên; khung 2 rặn (nhắm chặt, thấp thêm 1).
 const squat = [

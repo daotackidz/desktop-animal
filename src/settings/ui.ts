@@ -1,4 +1,4 @@
-import { LIMITS, TALK_LANGS, type AppConfig, type PetConfig, type TalkLang } from "../config";
+import { HUNGER_HOURS, LIMITS, TALK_LANGS, type AppConfig, type HungerHours, type PetConfig, type TalkLang } from "../config";
 import { PET_KINDS, SPRITE_SETS } from "../sprites/registry";
 import type { AnimationName, PetColors, PetKind } from "../sprites/types";
 import { mountPreview } from "./preview";
@@ -22,6 +22,7 @@ export interface SettingsActions {
   setPotty(on: boolean): void;
   setEvents(patch: Partial<Pick<AppConfig, "events" | "weather">>): void;
   setFlags(patch: Partial<Pick<AppConfig, "quiet" | "daily" | "autoHide">>): void;
+  setHunger(patch: Partial<Pick<AppConfig, "hunger" | "hungerHours">>): void;
 }
 
 export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
@@ -63,6 +64,7 @@ const THUMB_PIXEL = 1;
 const FULL_TITLE = `Tối đa ${LIMITS.maxPets} thú cưng`;
 const LIVELINESS_LABELS = ["Ít", "Vừa", "Nhiều"];
 const TALK_LANG_LABELS: Record<TalkLang, string> = { vi: "Tiếng Việt", en: "English", mix: "Trộn" };
+const HUNGER_LABELS: Record<HungerHours, string> = { 8: "Chậm (8 giờ)", 4: "Vừa (4 giờ)", 2: "Nhanh (2 giờ)" };
 
 /** DOM for the settings window. Methods rebuild their region; controls only call back into `actions`. */
 export class SettingsUi {
@@ -142,8 +144,14 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather" | "quiet" | "daily" | "autoHide">): void {
+  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather" | "quiet" | "daily" | "autoHide" | "hunger" | "hungerHours">): void {
     const { min, max } = LIMITS.liveliness;
+    const hours = h(
+      "select",
+      { disabled: !fx.hunger },
+      ...HUNGER_HOURS.map((n) => h("option", { value: String(n), textContent: HUNGER_LABELS[n], selected: n === fx.hungerHours })),
+    );
+    hours.addEventListener("change", () => this.actions.setHunger({ hungerHours: Number(hours.value) as HungerHours }));
     const lang = h(
       "select",
       { disabled: !talk.talk },
@@ -157,6 +165,8 @@ export class SettingsUi {
       this.toggle("Chế độ yên tĩnh (pet chỉ ngồi, nằm, ngủ)", fx.quiet, (on) => this.actions.setFlags({ quiet: on })),
       this.toggle("Nhịp ngày đêm (đêm ngủ nhiều, sáng vươn vai)", fx.daily, (on) => this.actions.setFlags({ daily: on })),
       this.toggle("Tự ẩn khi có ứng dụng toàn màn hình", fx.autoHide, (on) => this.actions.setFlags({ autoHide: on })),
+      this.toggle("Pet biết đói và nhớ chủ", fx.hunger, (on) => this.actions.setHunger({ hunger: on })),
+      this.field("Tốc độ đói", hours),
       this.toggle("Cho pet đi vệ sinh", potty, (on) => this.actions.setPotty(on)),
       this.toggle("Sự kiện bất ngờ trên màn hình", fx.events, (on) => this.actions.setEvents({ events: on })),
       this.toggle("Hiệu ứng thời tiết (mưa, tuyết, lá rơi)", fx.weather, (on) => this.actions.setEvents({ weather: on }), !fx.events),
