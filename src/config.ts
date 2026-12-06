@@ -48,6 +48,8 @@ export interface AppConfig {
   hunger: boolean;
   /** Số giờ từ no tới đói. */
   hungerHours: HungerHours;
+  /** Ngày sinh của người dùng "MM-DD" (chưa nhập: ""); đúng ngày có sự kiện bánh kem. */
+  birthday: string;
 }
 
 export type HungerHours = 2 | 4 | 8;
@@ -99,7 +101,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true, quiet: false, daily: true, autoHide: true, hunger: true, hungerHours: 4 };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true, quiet: false, daily: true, autoHide: true, hunger: true, hungerHours: 4, birthday: "" };
 }
 
 const DEFAULT_TALK = { talk: true, talkLang: "vi" as TalkLang, reminders: false, onlineLines: false };
@@ -115,6 +117,13 @@ function sanitizeTalk(raw: Partial<AppConfig>): Pick<AppConfig, "talk" | "talkLa
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+/** "MM-DD" hợp lệ (cho phép 29/2), nếu không thì "". */
+function cleanBirthday(v: unknown): string {
+  if (typeof v !== "string" || !/^d{2}-d{2}$/.test(v)) return "";
+  const m = Number(v.slice(0, 2));
+  const d = new Date(2000, m - 1, Number(v.slice(3)));
+  return d.getMonth() + 1 === m && d.getDate() === Number(v.slice(3)) ? v : "";
+}
 const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 
 /** Validates untrusted (stored) data, dropping or repairing invalid entries. */
@@ -151,6 +160,7 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     autoHide: (raw as AppConfig).autoHide !== false,
     hunger: (raw as AppConfig).hunger !== false,
     hungerHours: HUNGER_HOURS.includes((raw as AppConfig).hungerHours) ? (raw as AppConfig).hungerHours : 4,
+    birthday: cleanBirthday((raw as AppConfig).birthday),
   };
 }
 

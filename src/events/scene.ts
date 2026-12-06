@@ -7,7 +7,8 @@ import { EVENT_PALETTE, type EventFrame } from "./art";
 
 export type EventId =
   | "sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons"
-  | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest";
+  | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest"
+  | "midautumn" | "halloween" | "bouquet" | "birthday" | "hotair" | "plane" | "icecart" | "wind";
 
 /** Một vùng vẽ của scene, cùng dạng với cluster hiệu ứng: `rect` phải là đối tượng mới mỗi khi `key` đổi. */
 export interface SceneArea {
@@ -104,6 +105,12 @@ export class ImageArea implements SceneArea {
     ctx.globalAlpha = 1;
   }
 }
+
+/** Pet đang thức (không ngủ, không nằm). */
+export const awake = (pets: readonly Pet[]): Pet[] => pets.filter((p) => p.state !== "sleep" && p.state !== "lie");
+
+/** Hai danh sách vùng bấm có cùng các đối tượng theo thứ tự. */
+export const sameRects = (a: readonly Rect[], b: readonly Rect[]): boolean => a.length === b.length && a.every((r, i) => r === b[i]);
 
 /** Pet thức, đứng trên mặt đất chính, không trong tương tác: dùng được làm vai trong sự kiện. */
 export function available(pet: Pet, stage: Stage): boolean {

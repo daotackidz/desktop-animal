@@ -23,6 +23,7 @@ export interface SettingsActions {
   setEvents(patch: Partial<Pick<AppConfig, "events" | "weather">>): void;
   setFlags(patch: Partial<Pick<AppConfig, "quiet" | "daily" | "autoHide">>): void;
   setHunger(patch: Partial<Pick<AppConfig, "hunger" | "hungerHours">>): void;
+  setBirthday(birthday: string): void;
 }
 
 export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
@@ -144,7 +145,7 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather" | "quiet" | "daily" | "autoHide" | "hunger" | "hungerHours">): void {
+  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather" | "quiet" | "daily" | "autoHide" | "hunger" | "hungerHours" | "birthday">): void {
     const { min, max } = LIMITS.liveliness;
     const hours = h(
       "select",
@@ -158,6 +159,9 @@ export class SettingsUi {
       ...TALK_LANGS.map((l) => h("option", { value: l, textContent: TALK_LANG_LABELS[l], selected: l === talk.talkLang })),
     );
     lang.addEventListener("change", () => this.actions.setTalk({ talkLang: lang.value as TalkLang }));
+    // năm 2000 (nhuận) để chọn được 29/2; chỉ lưu MM-DD
+    const birthday = h("input", { type: "date", min: "2000-01-01", max: "2000-12-31", value: fx.birthday ? `2000-${fx.birthday}` : "" });
+    birthday.addEventListener("change", () => this.actions.setBirthday(birthday.value ? birthday.value.slice(5) : ""));
     const viOnly = talk.talkLang === "vi";
     this.generalEl.replaceChildren(
       this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
@@ -167,6 +171,7 @@ export class SettingsUi {
       this.toggle("Tự ẩn khi có ứng dụng toàn màn hình", fx.autoHide, (on) => this.actions.setFlags({ autoHide: on })),
       this.toggle("Pet biết đói và nhớ chủ", fx.hunger, (on) => this.actions.setHunger({ hunger: on })),
       this.field("Tốc độ đói", hours),
+      this.field("Sinh nhật của bạn (tùy chọn)", birthday),
       this.toggle("Cho pet đi vệ sinh", potty, (on) => this.actions.setPotty(on)),
       this.toggle("Sự kiện bất ngờ trên màn hình", fx.events, (on) => this.actions.setEvents({ events: on })),
       this.toggle("Hiệu ứng thời tiết (mưa, tuyết, lá rơi)", fx.weather, (on) => this.actions.setEvents({ weather: on }), !fx.events),

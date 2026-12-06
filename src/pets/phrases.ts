@@ -64,7 +64,10 @@ export type EventTopic =
   | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
   | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet"
   | "fireworksSeen" | "newYear" | "lionSeen" | "lionScared" | "lixiOpen" | "blossomSeen" | "balloonSeen" | "balloonPop"
-  | "rainLove" | "rainHate" | "rainbowSeen" | "leafSeen" | "starSeen" | "wishMade" | "fireflySeen" | "flockSeen" | "bubbleSeen" | "bubblePop" | "guestSeen" | "guestHi";
+  | "rainLove" | "rainHate" | "rainbowSeen" | "leafSeen" | "starSeen" | "wishMade" | "fireflySeen" | "flockSeen" | "bubbleSeen" | "bubblePop" | "guestSeen" | "guestHi"
+  | "lanternSeen" | "lanternSpin" | "mooncake" | "ghostSeen" | "ghostChase" | "ghostPop" | "candy"
+  | "bouquetSeen" | "bouquetGive" | "bouquetThanks" | "birthdayWish" | "birthdayBlow"
+  | "hotairSeen" | "hotairDrop" | "icecartSeen" | "icecreamEat" | "windGust" | "windSeen";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -134,6 +137,24 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   bubblePop: { vi: ["Bụp!", "Vỡ rồi nè!", "Chọc trúng rồi!"], en: ["Pop!", "Got one!", "Splat!"] },
   guestSeen: { vi: ["Có khách kìa!", "Bạn mới hả?"], en: ["A visitor!", "Who's that?"] },
   guestHi: { vi: ["Chào! Tớ đi ngang qua!"], en: ["Hi! Just passing by!"] },
+  lanternSeen: { vi: ["Đèn ông sao kìa!", "Rước đèn thôi nào!", "Trung Thu vui ghê ♪"], en: ["Star lantern!", "Lantern parade!", "Mid-Autumn fun ♪"] },
+  lanternSpin: { vi: ["Đèn xoay vòng nè!", "Lấp lánh quá ♥"], en: ["Spin, lantern!", "So sparkly ♥"] },
+  mooncake: { vi: ["Bánh trung thu ngon!", "Bánh dẻo nè ♥", "Ăn bánh ngắm trăng~"], en: ["Mooncake time!", "So yummy ♥", "Cake and moon~"] },
+  ghostSeen: { vi: ["Ma kìa! Ối!", "Hú hồn! Có ma!", "Chạy mau chạy mau!"], en: ["A ghost! Eek!", "Boo! Run away!", "Hide, hide!"] },
+  ghostChase: { vi: ["Đuổi theo nó!", "Ma đâu, ra đây!"], en: ["Get that ghost!", "Come back here!"] },
+  ghostPop: { vi: ["Bụp! Hết ma rồi", "Phù, ma tan rồi ♥"], en: ["Poof! It's gone", "Phew, no more ghost"] },
+  candy: { vi: ["Kẹo ngọt quá ♥", "Cho kẹo hay bị ghẹo!", "Kẹo của em nè!"], en: ["Sweet candy ♥", "Trick or treat!", "My candy!"] },
+  bouquetSeen: { vi: ["Hoa rơi kìa!", "Thơm quá đi~", "Hoa đẹp ghê ♥"], en: ["Flowers!", "Smells lovely~", "So pretty ♥"] },
+  bouquetGive: { vi: ["Tặng bạn nè ♥", "Hoa này của bạn!"], en: ["For you ♥", "These are yours!"] },
+  bouquetThanks: { vi: ["Cảm ơn nha ♥", "Thơm quá đi~"], en: ["Thank you ♥", "Aww, lovely!"] },
+  birthdayWish: { vi: ["Chúc mừng sinh nhật!", "Sinh nhật vui vẻ nha!", "Tuổi mới thật vui ♥", "Bánh kem kìa!"], en: ["Happy birthday!", "Make a wish!", "Hip hip hooray!"] },
+  birthdayBlow: { vi: ["Phù~ tắt nến rồi!", "Thổi nến nào!"], en: ["Blow it out!", "Hooray! ♥"] },
+  hotairSeen: { vi: ["Khinh khí cầu kìa!", "Bay cao quá~", "Cho em đi với!"], en: ["Hot air balloon!", "So high up~", "Take me along!"] },
+  hotairDrop: { vi: ["Rơi đồ kìa!", "Quà từ trời rơi~"], en: ["Something fell!", "A gift from above!"] },
+  icecartSeen: { vi: ["Xe kem tới rồi!", "Kem! Kem! Kem!", "Ting ting~ có kem!"], en: ["Ice cream cart!", "Ice cream! ♪", "I scream for ice cream"] },
+  icecreamEat: { vi: ["Kem mát ghê ♥", "Ngọt lịm luôn!", "Liếm liếm~"], en: ["So cold, so good", "Yum, yum ♥", "Lick lick~"] },
+  windGust: { vi: ["Ui gió!", "Gió thổi bay em!", "Ối, bay mất!"], en: ["Whoa, wind!", "Blown away!", "Oof, gusty!"] },
+  windSeen: { vi: ["Gió mạnh ghê!", "Mát mà lạnh~"], en: ["Big gusts!", "Breezy~"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {

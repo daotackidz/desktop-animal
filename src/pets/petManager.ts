@@ -175,7 +175,7 @@ export class PetManager {
     this.yawnDue = [];
     rhythm.configure(config.quiet, config.daily);
     this.species.setQuiet(config.quiet);
-    this.events.configure({ events: config.events && !config.quiet, weather: config.weather, level: config.liveliness });
+    this.events.configure({ events: config.events && !config.quiet, weather: config.weather, level: config.liveliness, reminders: config.reminders, birthday: config.birthday });
     this.speech.configure(
       { talk: config.talk, lang: config.talkLang, reminders: config.reminders, online: config.onlineLines, level: config.liveliness },
       config.pets.map((p) => p.id),
@@ -741,7 +741,7 @@ export class PetManager {
     return this.events.click(p);
   }
 
-  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons" | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
+  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons" | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest" | "midautumn" | "halloween" | "bouquet" | "birthday" | "hotair" | "plane" | "icecart" | "wind")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
   event(id: EventId | null = null, index?: number): boolean {
     return this.events.trigger(id, index === undefined ? undefined : this.pets[index]);
   }

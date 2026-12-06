@@ -637,6 +637,14 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "event:flock", "Đàn chim", true, None::<&str>)?,
             &MenuItem::with_id(app, "event:bubbles", "Bong bóng xà phòng", true, None::<&str>)?,
             &MenuItem::with_id(app, "event:guest", "Thú lạc ghé thăm", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:midautumn", "Trung Thu: rước đèn", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:halloween", "Halloween: bí ngô + ma", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:bouquet", "Bó hoa 8/3, 20/10", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:birthday", "Sinh nhật: bánh kem", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:hotair", "Khinh khí cầu", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:plane", "Máy bay kéo băng rôn", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:icecart", "Xe kem", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:wind", "Gió thổi", true, None::<&str>)?,
         ],
     )?;
     let menu = Menu::with_items(app, &[&settings, &feed_item, &ball_item, &summon_item, &events, &quiet, &toggle, &quit])?;

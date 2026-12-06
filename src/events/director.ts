@@ -4,23 +4,31 @@ import type { Effects } from "../effects/effects";
 import type { Pet } from "../pets/pet";
 import { DEBUG } from "../pets/potty";
 import type { SpeechDirector } from "../pets/speech";
-import { inChristmasMain, inChristmasWindow, inTetWindow, isValentine, newYearNight } from "./calendar";
+import { inChristmasMain, inChristmasWindow, inDayRange, inHalloweenWindow, inMidAutumnWindow, inTetWindow, isBirthday, isMidAutumnNight, isValentine, isWomenDay, newYearNight } from "./calendar";
 import { NO_AREAS, NO_RECTS, pick, rand, type EventId, type EventScene, type SceneArea, type SceneHost, type SceneOptions } from "./scene";
 import { BalloonScene } from "./scenes/balloons";
+import { BirthdayScene } from "./scenes/birthday";
 import { BlossomScene } from "./scenes/blossom";
+import { BouquetScene } from "./scenes/bouquet";
 import { BubbleScene } from "./scenes/bubbles";
 import { FireflyScene } from "./scenes/firefly";
 import { FireworksScene } from "./scenes/fireworks";
 import { FlockScene } from "./scenes/flock";
 import { createGuest } from "./scenes/guest";
+import { HalloweenScene } from "./scenes/halloween";
+import { HotAirScene } from "./scenes/hotair";
+import { IceCartScene } from "./scenes/icecart";
 import { LeavesScene } from "./scenes/leaves";
 import { LionScene } from "./scenes/lion";
 import { MeteorScene } from "./scenes/meteor";
+import { MidAutumnScene } from "./scenes/midautumn";
+import { bannerLines, PlaneScene } from "./scenes/plane";
 import { RainScene } from "./scenes/rain";
 import { RainbowScene } from "./scenes/rainbow";
 import { SleighScene } from "./scenes/sleigh";
 import { SnowScene } from "./scenes/snow";
 import { createUfo } from "./scenes/ufo";
+import { WindScene } from "./scenes/wind";
 
 const STORE_KEY = "desktop-animal.events.v1";
 
@@ -46,7 +54,17 @@ interface EventDef {
   /** Bị công tắc `weather` chặn. */
   weather: boolean;
   weight(d: Date): number;
-  make(host: SceneHost, opts: SceneOptions, weatherOn: boolean): EventScene | null;
+  /** Mốc bảo đảm: true khi hôm nay phải chạy ít nhất một lần (mỗi năm một lần). */
+  sure?(d: Date, cfg: DirectorConfig): boolean;
+  make(host: SceneHost, opts: SceneOptions, ctx: MakeContext): EventScene | null;
+}
+
+/** Thứ scene cần ngoài SceneHost: cấu hình và giờ hiện tại. */
+interface MakeContext {
+  weather: boolean;
+  reminders: boolean;
+  birthday: string;
+  now: Date;
 }
 
 const month = (d: Date) => d.getMonth() + 1;
@@ -60,7 +78,8 @@ const DEFS: readonly EventDef[] = [
     festive: true,
     weather: false,
     weight: (d) => (inChristmasWindow(d) ? 1 : 0),
-    make: (host, _opts, weatherOn) => new SleighScene(host, weatherOn),
+    sure: inChristmasMain,
+    make: (host, _opts, ctx) => new SleighScene(host, ctx.weather),
   },
   {
     id: "snow",
@@ -93,6 +112,34 @@ const DEFS: readonly EventDef[] = [
   { id: "flock", group: "fun", festive: false, weather: false, weight: (d) => (hourIn(d, 6, 18) ? 1 : 0), make: (host) => new FlockScene(host) },
   { id: "bubbles", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new BubbleScene(host) },
   { id: "guest", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => createGuest(host) },
+  // Trung Thu: rằm − 6 → rằm + 1, ưu tiên 18:00–22:00; đêm rằm sau 19:00 bảo đảm
+  {
+    id: "midautumn",
+    group: "festive",
+    festive: true,
+    weather: false,
+    weight: (d) => (inMidAutumnWindow(d) ? (hourIn(d, 18, 22) ? 1 : 0.3) : 0),
+    sure: isMidAutumnNight,
+    make: (host, _opts, ctx) => new MidAutumnScene(host, ctx.now.getHours() >= 18),
+  },
+  // Halloween 25–31/10, ưu tiên 18:00–24:00; 31/10 từ 18:00 bảo đảm
+  {
+    id: "halloween",
+    group: "festive",
+    festive: true,
+    weather: false,
+    weight: (d) => (inHalloweenWindow(d) ? (hourIn(d, 18, 24) ? 1 : 0.3) : 0),
+    sure: (d) => inDayRange(d, 10, 31, 31) && d.getHours() >= 18,
+    make: (host) => new HalloweenScene(host),
+  },
+  { id: "bouquet", group: "festive", festive: true, weather: false, weight: (d) => (isWomenDay(d) && hourIn(d, 8, 22) ? 1 : 0), make: (host) => new BouquetScene(host) },
+  // sinh nhật chỉ chạy theo mốc bảo đảm (hoặc gọi tay), không vào lượt ngẫu nhiên
+  { id: "birthday", group: "festive", festive: true, weather: false, weight: () => 0, sure: (d, cfg) => isBirthday(d, cfg.birthday), make: (host) => new BirthdayScene(host) },
+  { id: "hotair", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new HotAirScene(host) },
+  { id: "plane", group: "fun", festive: false, weather: false, weight: () => 1, make: (host, _opts, ctx) => new PlaneScene(host, bannerLines(ctx.now, ctx.reminders, ctx.birthday)) },
+  // xe kem 10:00–18:00, ×2 vào tháng 4–8
+  { id: "icecart", group: "fun", festive: false, weather: false, weight: (d) => (hourIn(d, 10, 18) ? (month(d) >= 4 && month(d) <= 8 ? 2 : 1) : 0), make: (host) => new IceCartScene(host) },
+  { id: "wind", group: "weather", festive: false, weather: true, weight: () => 1, make: (host) => new WindScene(host) },
 ];
 
 interface Store {
@@ -129,6 +176,9 @@ export interface DirectorConfig {
   events: boolean;
   weather: boolean;
   level: number;
+  reminders: boolean;
+  /** Ngày sinh "MM-DD" hoặc "". */
+  birthday: string;
 }
 
 /**
@@ -138,7 +188,7 @@ export interface DirectorConfig {
 export class EventDirector {
   /** Ghi đè được để thử theo ngày giờ giả. */
   now: () => Date = () => new Date();
-  private cfg: DirectorConfig = { events: true, weather: true, level: 1 };
+  private cfg: DirectorConfig = { events: true, weather: true, level: 1, reminders: false, birthday: "" };
   private active: EventScene | null = null;
   private queued: { def: EventDef; pet?: Pet } | null = null;
   private stopAt = Infinity;
@@ -214,17 +264,17 @@ export class EventDirector {
     if (this.active || this.queued) return;
     if (this.nextAt < 0) this.schedule(clock);
     if (!this.gatesOpen(clock, midnight !== null)) return;
-    const christmas = inChristmasMain(d) && this.store.guaranteed.sleigh !== d.getFullYear();
-    const sure = midnight !== null || christmas;
+    const due = DEFS.find((e) => e.sure?.(d, this.cfg) && this.store.guaranteed[e.id] !== d.getFullYear());
+    const sure = midnight !== null || due !== undefined;
     if (!sure && clock < this.nextAt) return;
-    const def = midnight ? DEFS.find((e) => e.id === "fireworks")! : christmas ? DEFS[0] : this.choose(d);
+    const def = midnight ? DEFS.find((e) => e.id === "fireworks")! : due ?? this.choose(d);
     if (!def || !this.begin(def, {})) {
       if (!sure) this.nextAt = clock + RETRY;
       return;
     }
     this.store.last[def.id] = d.getTime();
     if (midnight) this.store.guaranteed[midnight.id] = midnight.year;
-    else if (christmas) this.store.guaranteed[def.id] = d.getFullYear();
+    else if (due) this.store.guaranteed[def.id] = d.getFullYear();
     this.lastGroup = def.group;
     this.saveStore();
     this.schedule(clock);
@@ -272,7 +322,7 @@ export class EventDirector {
       cursor: () => this.cursor,
       scale: Math.max(2, ...pets.map((p) => p.scale)),
     };
-    const scene = def.make(host, opts, this.cfg.weather);
+    const scene = def.make(host, opts, { weather: this.cfg.weather, reminders: this.cfg.reminders, birthday: this.cfg.birthday, now: this.now() });
     if (!scene) return false;
     this.active = scene;
     this.stopAt = Infinity;
@@ -297,7 +347,7 @@ export class EventDirector {
   }
 
   private choose(d: Date): EventDef | null {
-    // có sự kiện lễ nào đang trong cửa sổ của nó (Giáng sinh, Tết, Valentine)
+    // có sự kiện lễ nào đang trong cửa sổ của nó (Giáng sinh, Tết, Valentine, Trung Thu, Halloween, 8/3, 20/10)
     const festiveWindow = DEFS.some((def) => def.festive && def.weight(d) > 0);
     const ready = DEFS.filter((def) => {
       if (def.weight(d) <= 0 || (def.weather && !this.cfg.weather)) return false;

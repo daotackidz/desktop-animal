@@ -22,6 +22,7 @@ export class Actors {
   }
 
   go(pet: Pet, x: number, running: boolean, hold: number, then: ((pet: Pet) => void) | null = null): void {
+    this.jobs = this.jobs.filter((j) => j.pet !== pet); // một pet một việc
     pet.engaged = true;
     pet.walkTo(x, running);
     this.jobs.push({ pet, hold, then, t: 0, arrived: false });

@@ -83,3 +83,30 @@ export const inChristmasWindow = (d: Date) => inDayRange(d, 12, 15, 26);
 export function inChristmasMain(d: Date): boolean {
   return inDayRange(d, 12, 25, 25) || (inDayRange(d, 12, 24, 24) && d.getHours() >= 18);
 }
+
+/** Số ngày kể từ rằm tháng 8 âm (Trung Thu) của năm `d`; null nếu năm ngoài bảng. */
+function midAutumnOffset(d: Date): number | null {
+  const m = midAutumnOf(d.getFullYear());
+  if (!m) return null;
+  return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime() - m.getTime()) / 864e5);
+}
+
+/** Cửa sổ Trung Thu: từ rằm − 6 đến rằm + 1. */
+export function inMidAutumnWindow(d: Date): boolean {
+  const o = midAutumnOffset(d);
+  return o !== null && o >= -6 && o <= 1;
+}
+
+/** Đêm rằm sau 19:00: mốc bảo đảm của Trung Thu. */
+export const isMidAutumnNight = (d: Date) => midAutumnOffset(d) === 0 && d.getHours() >= 19;
+
+/** Halloween: 25/10–31/10. */
+export const inHalloweenWindow = (d: Date) => inDayRange(d, 10, 25, 31);
+
+/** 8/3 và 20/10. */
+export const isWomenDay = (d: Date) => inDayRange(d, 3, 8, 8) || inDayRange(d, 10, 20, 20);
+
+/** Hôm nay là sinh nhật của người dùng (`birthday` "MM-DD", trống thì không có). */
+export function isBirthday(d: Date, birthday: string): boolean {
+  return birthday !== "" && inDayRange(d, Number(birthday.slice(0, 2)), Number(birthday.slice(3)), Number(birthday.slice(3)));
+}

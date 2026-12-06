@@ -220,6 +220,11 @@ const ui = new SettingsUi(document.getElementById("app")!, {
     persistNow();
   },
 
+  setBirthday(birthday) {
+    config.birthday = birthday;
+    persistNow();
+  },
+
   setHunger(patch) {
     Object.assign(config, patch);
     renderAll();
@@ -266,6 +271,7 @@ onConfigChanged((next) => {
   config.autoHide = next.autoHide;
   config.hunger = next.hunger;
   config.hungerHours = next.hungerHours;
+  config.birthday = next.birthday;
   if (!selectedPet()) selectedId = config.pets[0]?.id ?? null;
   renderAll();
 }).catch((err: unknown) => console.error(err));

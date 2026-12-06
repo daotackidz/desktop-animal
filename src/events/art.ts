@@ -500,3 +500,284 @@ function bubble(n: number): EventFrame {
   );
 }
 export const BUBBLE_FRAMES: readonly EventFrame[] = [5, 7, 9].map(bubble);
+
+// ---------- GĐ4: Trung Thu, Halloween, hoa, sinh nhật, khinh khí cầu, máy bay, xe kem ----------
+/** Đèn ông sao: A thân, a phần tối; biến thể 0 = đỏ (có trong EVENT_PALETTE). */
+export const LANTERN_VARIANTS: readonly Readonly<Record<"A" | "a", string>>[] = [
+  { A: "#e63946", a: "#a4243b" }, // đỏ
+  { A: "#ffd23f", a: "#e08a12" }, // vàng
+];
+/** Kem ốc quế: S viên kem, s phần tối; biến thể 0 = dâu (có trong EVENT_PALETTE). */
+export const CONE_VARIANTS: readonly Readonly<Record<"S" | "s", string>>[] = [
+  { S: "#f49ac1", s: "#d9578f" }, // dâu
+  { S: "#7fe0c0", s: "#3ba58a" }, // bạc hà
+  { S: "#8a5a3a", s: "#5a3622" }, // sô-cô-la
+];
+/** Máy bay: E thân, I phần tối; biến thể 0 = đỏ (có trong EVENT_PALETTE). */
+export const PLANE_VARIANTS: readonly Readonly<Record<"E" | "I", string>>[] = [
+  { E: "#e63946", I: "#a4243b" },
+  { E: "#5aa9e6", I: "#2f6bb0" },
+  { E: "#ffd23f", I: "#f58a1f" },
+];
+// M/m trăng, V dơi, O bí ngô tối
+Object.assign(EVENT_PALETTE, LANTERN_VARIANTS[0], CONE_VARIANTS[0], PLANE_VARIANTS[0], {
+  M: "#fff1b0",
+  m: "#e6cf84",
+  V: "#4a3a63",
+  O: "#c8641a",
+});
+
+/** Thêm viền tối o bao quanh ngoài hình (tăng mỗi chiều 2 ô). */
+function rim(rows: readonly string[]): EventFrame {
+  const h = rows.length;
+  const w = rows[0].length;
+  const at = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < h && rows[y][x] !== ".";
+  return Array.from({ length: h + 2 }, (_, j) =>
+    Array.from({ length: w + 2 }, (_, i) => {
+      const x = i - 1;
+      const y = j - 1;
+      if (at(x, y)) return rows[y][x];
+      return at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? "o" : ".";
+    }).join(""),
+  );
+}
+
+// ---------- Đèn ông sao 14x14, 2 frame (lắc); que 1x10 vẽ bằng code (n/N) ----------
+export const LANTERN_W = 14;
+export const LANTERN_H = 14;
+export const LANTERN_STICK_LEN = 10;
+const LANTERN_A = rim([
+  ".....AA.....",
+  "....AAAa....",
+  "....AAAa....",
+  "AAAAAAAAAAAa",
+  ".AAAAAAAAAa.",
+  "..AAAyyAAa..",
+  ".AAAywwyAAa.",
+  "...AyyyyAa..",
+  "..AAAyyAAa..",
+  "..AAAAAAAAa.",
+  "..AAAa..AAa.",
+  ".AAAa....AAa",
+]);
+export const LANTERN_FRAMES: readonly EventFrame[] = [
+  LANTERN_A,
+  // đung đưa: phần dưới lệch phải 1 ô, que làm trục
+  LANTERN_A.map((r, i) => (i >= 8 ? ("." + r).slice(0, LANTERN_W) : r)),
+];
+
+// ---------- Bánh trung thu 8x8: 0 = nướng, 1 = dẻo ----------
+export const MOONCAKE_W = 8;
+export const MOONCAKE_H = 8;
+export const MOONCAKE_FRAMES: readonly EventFrame[] = [
+  ["..oooo..", ".onnnno.", "onnNNnno", "onNnnNno", "onNnnNno", "onnNNnno", ".onnnno.", "..oooo.."],
+  ["..oooo..", ".owwwwo.", "owwkkwwo", "owkppkwo", "owkppkwo", "owwkkwwo", ".okwwko.", "..oooo.."],
+];
+
+// ---------- Trăng tròn 24x24 (tĩnh) ----------
+export const MOON_W = 24;
+export const MOON_H = 24;
+const MOON_CRATERS: readonly (readonly [number, number, number])[] = [[8, 15, 2.4], [16, 8, 1.9], [16, 17, 1.5], [7, 7, 1.3]];
+export const MOON: EventFrame = Array.from({ length: MOON_H }, (_, y) =>
+  Array.from({ length: MOON_W }, (_, x) => {
+    const px = x + 0.5;
+    const py = y + 0.5;
+    if (Math.hypot(px - 12, py - 12) > 11.6) return ".";
+    if (MOON_CRATERS.some(([cx, cy, r]) => Math.hypot(px - cx, py - cy) <= r)) return "m";
+    return Math.hypot(px - 9.5, py - 9.5) > 12.4 ? "m" : "M";
+  }).join(""),
+);
+
+// ---------- Bí ngô mặt cười 14x12, 2 frame (lăn) ----------
+export const PUMPKIN_W = 14;
+export const PUMPKIN_H = 12;
+const PUMPKIN_BASE = [
+  "......oo......",
+  ".....oGGo.....",
+  "..oooooGoooo..",
+  ".oYYYOYYOYYYo.",
+  "oYYYYOYYOYYYYo",
+  "oYYeYYYYYYeYYo",
+  "oYeeeYYYYeeeYo",
+  "oYYYYYYYYYYYYo",
+  "oYYeYYYYYYeYYo",
+  "oYYYeeeeeeYYYo",
+  ".oYYOYYYYOYYo.",
+  "..oooooooooo..",
+];
+/** Tô sáng mép trái, đổ bóng mép phải ở các hàng thân. */
+const pumpkinShade = (r: string, i: number) => (i >= 3 && i <= 10 ? r.replace(/^(\.?o)Y/, "$1y").replace(/Y(o\.?)$/, "O$1") : r);
+export const PUMPKIN_FRAMES: readonly EventFrame[] = [
+  PUMPKIN_BASE.map(pumpkinShade),
+  // lăn: cuống nghiêng, mặt và gân trượt 1 ô
+  PUMPKIN_BASE.map((r, i) => {
+    if (i === 0) return ".......oo.....";
+    if (i === 1) return "......oGGo....".slice(0, 14);
+    if (i < 3 || i > 10) return r;
+    const m = r.match(/^(\.?o)(.*)(o\.?)$/)!;
+    const inner = m[2];
+    return pumpkinShade(m[1] + inner.slice(-1) + inner.slice(0, -1) + m[3], i);
+  }),
+];
+
+// ---------- Ma vải 14x16, 2 frame (vạt áo phất) ----------
+export const GHOST_W = 14;
+export const GHOST_H = 16;
+const GHOST_BODY = [
+  "....oooooo....",
+  "..oowwwwwwoo..",
+  ".owwwwwwwwwwo.",
+  ".owwwwwwwwwwo.",
+  "owwwewwwwewwwo",
+  "owwwewwwwewwwo",
+  "owwwwwwwwwwwwo",
+  "owppwweewwppwo",
+  "owwwwwwwwwwwwo",
+  "owwwwwwwwwwwwo",
+  "owwwwwwwwwwwwo",
+  "owwwwwwwwwwwwo",
+  "owwwwwwwwwwwwo",
+  "owwwwwwwwwwwwo",
+];
+const ghostShade = (r: string, i: number) => (i >= 3 ? r.replace(/w(o)$/, "k$1") : r);
+export const GHOST_FRAMES: readonly EventFrame[] = [
+  [...GHOST_BODY, "owwoowwwwoowwo", "ooo..oooo..ooo"].map(ghostShade),
+  [...GHOST_BODY, "owwwoowwwwoowo", "oooo..oooo..oo"].map(ghostShade),
+];
+
+// ---------- Dơi 10x6, 2 frame ----------
+export const BAT_W = 10;
+export const BAT_H = 6;
+export const BAT_FRAMES: readonly EventFrame[] = [
+  ["V..V..V..V", "VV.VVVV.VV", "VVVrVVrVVV", "VVVVVVVVVV", ".V.VVVV.V.", "....VV...."],
+  ["...V..V...", ".VVVVVVVV.", "VVVrVVrVVV", "VV.VVVV.VV", "V...VV...V", "V........V"],
+];
+
+// ---------- Bó hoa 10x14 ----------
+export const BOUQUET_W = 10;
+export const BOUQUET_H = 14;
+export const BOUQUET: EventFrame = rim([
+  "...r....",
+  "..ryr...",
+  ".p.r.y..",
+  "pyp.yYy.",
+  ".pg.gyg.",
+  "guuuuuug",
+  ".uuUuuU.",
+  ".uyyyyu.",
+  "..uuuU..",
+  "...uuU..",
+  "....uU..",
+  "....U...",
+]);
+
+// ---------- Bánh kem + nến 20x16; lửa nến 3 frame, khói 2 frame (3x3, đặt tại CAKE_FLAME_X/Y) ----------
+export const CAKE_W = 20;
+export const CAKE_H = 16;
+export const CAKE_FLAME_X = 8;
+export const CAKE_FLAME_Y = 0;
+export const BDAY_CAKE: EventFrame = [
+  "....................",
+  "....................",
+  "....................",
+  ".........e..........",
+  "........owo.........",
+  "........oro.........",
+  "...rr...owo...rr....",
+  "..orRoooooooooorRo..",
+  ".owwwwwwwwwwwwwwwwo.",
+  "owwwwwwwwwwwwwwwwwwo",
+  "oppwppwwppwwppwwppwo",
+  "otpptppttpptpptpptto",
+  "otttttttttttttttttto",
+  "oppppppppppppppppppo",
+  "otttttttttttttttttto",
+  ".oooooooooooooooooo.",
+];
+export const CAKE_FLAME_FRAMES: readonly EventFrame[] = [
+  [".y.", "yYy", "yYy"],
+  ["y..", ".yy", "yYy"],
+  ["..y", "yy.", "yYy"],
+];
+export const CAKE_SMOKE_FRAMES: readonly EventFrame[] = [
+  [".k.", "..k", ".k."],
+  [".k.", "k..", ".k."],
+];
+
+// ---------- Khinh khí cầu 28x40 (sọc đỏ/vàng/xanh, giỏ nâu) ----------
+export const HOTAIR_W = 28;
+export const HOTAIR_H = 40;
+export const HOTAIR_BALLOON: EventFrame = (() => {
+  const g = new Grid(26, 38);
+  const hw = (y: number) => (y <= 13 ? 13 * Math.sqrt(1 - ((13.5 - y) / 13.5) ** 2) : 13 - ((y - 13) / 11) * 8.5);
+  const light = ["r", "y", "u", "y", "r"];
+  const dark = ["R", "Y", "U", "Y", "R"];
+  for (let y = 0; y < 25; y++) {
+    const w = hw(y);
+    for (let x = 0; x < 26; x++) {
+      const t = (x + 0.5 - 13) / (w || 1);
+      if (Math.abs(t) > 1) continue;
+      const band = Math.min(4, Math.floor(((t + 1) / 2) * 5));
+      g.put(x, y, t > 0.55 ? dark[band] : light[band]);
+    }
+  }
+  g.put(5, 4, "w").put(6, 4, "w").put(4, 5, "w").put(3, 8, "w");
+  g.line(9, 25, 8, 30, "N").line(16, 25, 17, 30, "N");
+  for (let y = 31; y < 38; y++) for (let x = 7; x < 19; x++) g.put(x, y, y === 31 ? "n" : y === 37 ? "N" : (x + y) % 2 ? "n" : "N");
+  return rim(g.done());
+})();
+
+// ---------- Máy bay nhỏ 32x14, 2 frame (cánh quạt); dây băng rôn vẽ bằng code ----------
+export const PLANE_W = 32;
+export const PLANE_H = 14;
+const planeFrame = (f: number): EventFrame => {
+  const g = new Grid(30, 12);
+  g.stamp(["EE.", "EEE", ".EEE", "..EEE"], 2, 0);
+  const span: [number, number][] = [[4, 24], [3, 26], [2, 27], [2, 27], [3, 26], [5, 23]];
+  span.forEach(([a, b], i) => {
+    for (let x = a; x <= b; x++) g.put(x, 4 + i, i >= 4 ? "I" : "E");
+  });
+  g.put(28, 6, "k").put(28, 7, "k");
+  g.stamp(["uu", "uw"], 12, 5).stamp(["uu", "uw"], 16, 5).stamp(["uuu", "uwu"], 20, 4);
+  for (let x = 8; x <= 24; x++) g.put(x, 1, "E").put(x, 2, "I");
+  g.put(10, 3, "K").put(22, 3, "K");
+  g.stamp(["kK", "KK"], 15, 10);
+  const blade = f === 0 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [4, 5, 6, 7];
+  blade.forEach((y) => g.put(29, y, f === 0 ? "K" : "k"));
+  return rim(g.done());
+};
+export const PLANE_FRAMES: readonly EventFrame[] = [0, 1].map(planeFrame);
+
+// ---------- Xe kem 40x28, 2 frame (bánh xe); ô sọc đỏ/trắng ----------
+export const ICECART_W = 40;
+export const ICECART_H = 28;
+const icecartFrame = (f: number): EventFrame => {
+  const g = new Grid(38, 26);
+  for (let y = 0; y < 8; y++) {
+    const w = 17 * Math.sqrt(1 - ((8 - (y + 0.5)) / 8.5) ** 2);
+    for (let x = 0; x < 38; x++) if (Math.abs(x + 0.5 - 19) <= w) g.put(x, y, Math.floor(x / 4) % 2 ? "w" : "r");
+  }
+  for (let x = 2; x < 36; x++) if (x % 4 === 1 || x % 4 === 2) g.put(x, 8, Math.floor(x / 4) % 2 ? "w" : "r");
+  g.line(19, 9, 19, 14, "K");
+  for (let y = 14; y <= 20; y++) for (let x = 5; x <= 34; x++) g.put(x, y, y === 14 ? "w" : y >= 19 ? "U" : "u");
+  g.stamp(["ww", "pp", "Yt"], 10, 15).stamp(["kkkkkkkkkkkk", "kwwwwwwwwwwk", "kpwgwwywwuwk"], 17, 15);
+  g.line(5, 15, 0, 13, "N").put(0, 12, "n").put(1, 12, "n");
+  const wheel = (cx: number) => {
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d > 3.5) continue;
+        const spoke = f === 0 ? dx === 0 || dy === 0 : Math.abs(dx) === Math.abs(dy);
+        g.put(cx + dx, 22 + dy, d >= 2.6 ? "K" : spoke ? "K" : "k");
+      }
+  };
+  wheel(11);
+  wheel(28);
+  return rim(g.done());
+};
+export const ICECART_FRAMES: readonly EventFrame[] = [0, 1].map(icecartFrame);
+
+// ---------- Cây kem ốc quế 5x10 (3 palette trong CONE_VARIANTS) ----------
+export const CONE_W = 5;
+export const CONE_H = 10;
+export const ICECREAM_CONE: EventFrame = rim([".S.", "wSS", "SSs", "sss", "tYt", "YtY", ".Y.", ".Y."]);
