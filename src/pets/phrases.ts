@@ -63,7 +63,8 @@ export type EventTopic =
   | "slide" | "wallow" | "swim" | "ruminate" | "worm"
   | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
   | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet"
-  | "fireworksSeen" | "newYear" | "lionSeen" | "lionScared" | "lixiOpen" | "blossomSeen" | "balloonSeen" | "balloonPop";
+  | "fireworksSeen" | "newYear" | "lionSeen" | "lionScared" | "lixiOpen" | "blossomSeen" | "balloonSeen" | "balloonPop"
+  | "rainLove" | "rainHate" | "rainbowSeen" | "leafSeen" | "starSeen" | "wishMade" | "fireflySeen" | "flockSeen" | "bubbleSeen" | "bubblePop" | "guestSeen" | "guestHi";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -121,6 +122,18 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   blossomSeen: { vi: ["Hoa nở rồi kìa!", "Xuân sang rồi ♥", "Thơm ghê~"], en: ["Blossoms! Spring!", "Smells so nice~"] },
   balloonSeen: { vi: ["Bóng bay tim kìa!", "Yêu thương bay lên~", "Valentine vui nha ♥"], en: ["Heart balloons!", "Love is in the air", "Happy Valentine's ♥"] },
   balloonPop: { vi: ["Bụp! Mưa tim ♥", "Tim bay tứ tung!"], en: ["Pop! Hearts!", "Love rain ♥"] },
+  rainLove: { vi: ["Mưa mát quá đi!", "Tắm mưa nè ♪", "Nhảy vũng nước thôi!"], en: ["Splish, splash!", "Love the rain!", "Puddle time ♪"] },
+  rainHate: { vi: ["Ướt hết lông rồi!", "Chạy vào trú mau!", "Mưa gì mà ướt thế…"], en: ["Rain! My fur!", "Run for cover!", "I'm all wet…"] },
+  rainbowSeen: { vi: ["Đẹp quá…", "Cầu vồng kìa!", "Bảy sắc luôn ♥"], en: ["So pretty…", "A rainbow!", "Seven colors ♥"] },
+  leafSeen: { vi: ["Lá rơi kìa!", "Thu sang rồi~", "Lá vàng bay bay"], en: ["Falling leaves!", "Autumn is here~", "Leaves, leaves!"] },
+  starSeen: { vi: ["Ước gì…", "Mau ước đi!", "Sao băng kìa!"], en: ["Make a wish!", "Shooting star!", "Wish quick!"] },
+  wishMade: { vi: ["Điều ước được ghi nhận!"], en: ["Wish received!"] },
+  fireflySeen: { vi: ["Đom đóm kìa!", "Lấp lánh quá ♥", "Đèn nhỏ biết bay!"], en: ["Fireflies!", "Tiny glowing lights", "So sparkly ♥"] },
+  flockSeen: { vi: ["Chim bay kìa!", "Đàn chim ơi!", "Bay xa thế~"], en: ["Look, birds!", "Flying south?", "Bye, birdies!"] },
+  bubbleSeen: { vi: ["Bong bóng kìa!", "Bay lên nè~", "Bóng xà phòng ♪"], en: ["Bubbles!", "Pop them all!", "So floaty~"] },
+  bubblePop: { vi: ["Bụp!", "Vỡ rồi nè!", "Chọc trúng rồi!"], en: ["Pop!", "Got one!", "Splat!"] },
+  guestSeen: { vi: ["Có khách kìa!", "Bạn mới hả?"], en: ["A visitor!", "Who's that?"] },
+  guestHi: { vi: ["Chào! Tớ đi ngang qua!"], en: ["Hi! Just passing by!"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {

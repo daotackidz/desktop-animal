@@ -333,7 +333,9 @@ export class PetManager {
   /** Mỗi giây: bướm tới hạn thì thả bướm; rồi dò các cặp rảnh xem có mở được tương tác mới không. */
   private scan(): void {
     if (rhythm.quiet) return;
-    if (this.clock >= this.butterflyAt && this.interactions.length === 0) {
+    // bong bóng xà phòng và lá của sự kiện thay cho bản đơn lẻ của Z6
+    const rival = this.events.running === "bubbles" || this.events.running === "leaves";
+    if (this.clock >= this.butterflyAt && this.interactions.length === 0 && !rival) {
       const candidates = this.pets.filter((p) => this.free(p));
       if (candidates.length > 0) {
         this.scheduleButterfly();
@@ -735,7 +737,7 @@ export class PetManager {
     return this.events.click(p);
   }
 
-  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
+  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons" | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
   event(id: EventId | null = null, index?: number): boolean {
     return this.events.trigger(id, index === undefined ? undefined : this.pets[index]);
   }

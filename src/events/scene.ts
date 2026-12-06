@@ -5,7 +5,9 @@ import type { Pet } from "../pets/pet";
 import type { SpeechDirector } from "../pets/speech";
 import { EVENT_PALETTE, type EventFrame } from "./art";
 
-export type EventId = "sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons";
+export type EventId =
+  | "sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons"
+  | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest";
 
 /** Một vùng vẽ của scene, cùng dạng với cluster hiệu ứng: `rect` phải là đối tượng mới mỗi khi `key` đổi. */
 export interface SceneArea {

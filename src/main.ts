@@ -66,7 +66,7 @@ function syncQuietItem(on: boolean): void {
 }
 
 attachPetPointer(stage.canvas, pets, clickThrough);
-// thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons"), pets.dropBall()
+// thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons" | "rain" | "rainbow" | "leaves" | "meteor" | "firefly" | "flock" | "bubbles" | "guest"), pets.dropBall()
 // giả lập: setHour(23) / setHour(null) đổi giờ; fakeFullscreen(true) giả có ứng dụng toàn màn hình
 if (DEBUG) Object.assign(window, { pets, setHour: (h: number | null) => rhythm.setHour(h), fakeFullscreen: (on: boolean) => setFullscreen(on) });
 window.addEventListener("beforeunload", () => pets.speech.save());

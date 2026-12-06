@@ -6,7 +6,7 @@ export type MoodEvent =
   | "relieved" | "cleaned" | "cleanedOther" | "disgust" | "zoomies" | "shake"
   | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "dustbath"
   | "slide" | "wallow" | "swim" | "ruminate" | "crow" | "call" | "worm"
-  | "gift" | "giftFood" | "festive" | "scared" | "rescued" | "wet";
+  | "gift" | "giftFood" | "festive" | "scared" | "rescued" | "wet" | "wish";
 
 /** [vui, năng lượng, no, chán, bực, phấn khích] cộng ngay khi có sự kiện. */
 const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean?]> = {
@@ -54,6 +54,7 @@ const EFFECT: Record<MoodEvent, [number, number, number, number, number, boolean
   scared: [-5, 0, 0, 0, 10],
   rescued: [10, 0, 0, 0, -10, true],
   wet: [-3, 0, 0, 0, 5],
+  wish: [10, 0, 0, -20, 0],
 };
 
 const EXCITED_TIME = 15;

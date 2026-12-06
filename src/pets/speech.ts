@@ -309,6 +309,11 @@ export class SpeechDirector {
     this.queue(pet, typeof text === "string" ? text : pick(text[this.lang()]), "event");
   }
 
+  /** Pet ngoài danh sách (thú lạc) nói ngay một câu theo ngôn ngữ đang chọn. */
+  voice(pet: Pet, lines: Lines, life = 2.5): void {
+    if (this.canCall(pet)) pet.say(this.effects, pick(lines[this.lang()]), life);
+  }
+
   /** Chào nhau hoặc kết thúc êm một tương tác. */
   social(...members: Pet[]): void {
     for (const pet of members) {

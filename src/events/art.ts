@@ -444,3 +444,59 @@ export const HEART_BALLOON: EventFrame = [
   ".....o....",
   ".....o....",
 ];
+
+// ---------- GĐ3: đám mây xám 48x20 (2 biến thể), lá 5x5, chim 7x5, bong bóng xà phòng 3 cỡ ----------
+export const CLOUD_W = 48;
+export const CLOUD_H = 20;
+
+/** Ghép đám mây từ các hình tròn, đáy phẳng ở hàng 18; viền o, phần dưới tối K. */
+function cloud(circles: readonly (readonly [number, number, number])[]): EventFrame {
+  const inside = (x: number, y: number) =>
+    x >= 0 && x < CLOUD_W && y >= 0 && y <= 18 && circles.some(([cx, cy, r]) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r);
+  return Array.from({ length: CLOUD_H }, (_, y) =>
+    Array.from({ length: CLOUD_W }, (_, x) => {
+      if (!inside(x, y)) return ".";
+      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) return "o";
+      return y >= 13 ? "K" : "k";
+    }).join(""),
+  );
+}
+export const CLOUD_FRAMES: readonly EventFrame[] = [
+  cloud([[10, 13, 6], [19, 9, 8], [30, 10, 9], [39, 13, 6], [24, 15, 6]]),
+  cloud([[8, 14, 5], [16, 10, 7], [26, 8, 7], [34, 11, 8], [42, 14, 5], [25, 15, 6]]),
+];
+
+/** Lá dùng palette LEAF_VARIANTS (L sáng, l gân lá): vàng, cam, nâu. */
+export const LEAF_VARIANTS: readonly Readonly<Record<"L" | "l", string>>[] = [
+  { L: "#f2c94c", l: "#b8860b" },
+  { L: "#f08a24", l: "#a64b10" },
+  { L: "#b5703a", l: "#7a4526" },
+];
+export const LEAF_SIZE = 5;
+export const LEAF_FRAMES: readonly EventFrame[] = [
+  [".LLL.", "LLlLL", "LLlLL", ".LlL.", "..l.."],
+  ["..L..", ".LlL.", ".LlL.", "..l..", "..l.."],
+];
+
+export const BIRD_W = 7;
+export const BIRD_H = 5;
+export const BIRD_FRAMES: readonly EventFrame[] = [
+  ["o.....o", "oo...oo", ".ooooo.", "..ooo..", "......."],
+  [".......", "..ooo..", ".ooooo.", "oo...oo", "o.....o"],
+];
+
+/** Bong bóng xà phòng: vòng u, đốm sáng w, ánh tím v; 3 cỡ. */
+function bubble(n: number): EventFrame {
+  const c = (n - 1) / 2;
+  const hi = Math.round(c - c * 0.5);
+  const lo = Math.round(c + c * 0.55);
+  return Array.from({ length: n }, (_, y) =>
+    Array.from({ length: n }, (_, x) => {
+      if ((x === hi && y === hi) || (x === hi + 1 && y === hi && n > 5)) return "w";
+      if (x === lo && y === lo) return "v";
+      const d = Math.hypot(x - c, y - c);
+      return d <= c + 0.4 && d >= c - 0.9 ? "u" : ".";
+    }).join(""),
+  );
+}
+export const BUBBLE_FRAMES: readonly EventFrame[] = [5, 7, 9].map(bubble);

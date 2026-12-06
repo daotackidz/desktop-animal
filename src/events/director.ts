@@ -8,8 +8,16 @@ import { inChristmasMain, inChristmasWindow, inTetWindow, isValentine, newYearNi
 import { NO_AREAS, NO_RECTS, pick, rand, type EventId, type EventScene, type SceneArea, type SceneHost, type SceneOptions } from "./scene";
 import { BalloonScene } from "./scenes/balloons";
 import { BlossomScene } from "./scenes/blossom";
+import { BubbleScene } from "./scenes/bubbles";
+import { FireflyScene } from "./scenes/firefly";
 import { FireworksScene } from "./scenes/fireworks";
+import { FlockScene } from "./scenes/flock";
+import { createGuest } from "./scenes/guest";
+import { LeavesScene } from "./scenes/leaves";
 import { LionScene } from "./scenes/lion";
+import { MeteorScene } from "./scenes/meteor";
+import { RainScene } from "./scenes/rain";
+import { RainbowScene } from "./scenes/rainbow";
 import { SleighScene } from "./scenes/sleigh";
 import { SnowScene } from "./scenes/snow";
 import { createUfo } from "./scenes/ufo";
@@ -43,6 +51,7 @@ interface EventDef {
 
 const month = (d: Date) => d.getMonth() + 1;
 const hourIn = (d: Date, from: number, to: number) => d.getHours() >= from && d.getHours() < to;
+const night = (d: Date) => d.getHours() >= 19 || d.getHours() < 5;
 
 const DEFS: readonly EventDef[] = [
   {
@@ -67,6 +76,23 @@ const DEFS: readonly EventDef[] = [
   { id: "lion", group: "festive", festive: true, weather: false, weight: (d) => (inTetWindow(d) && hourIn(d, 8, 21) ? 1 : 0), make: (host) => new LionScene(host) },
   { id: "blossom", group: "festive", festive: true, weather: false, weight: (d) => (inTetWindow(d) && hourIn(d, 8, 22) ? 1 : 0), make: (host) => new BlossomScene(host) },
   { id: "balloons", group: "festive", festive: true, weather: false, weight: (d) => (isValentine(d) && hourIn(d, 8, 22) ? 1 : 0), make: (host) => new BalloonScene(host) },
+  // mưa ×2 vào mùa mưa (tháng 5–10), không chạy trong cửa sổ Giáng sinh và Tết
+  {
+    id: "rain",
+    group: "weather",
+    festive: false,
+    weather: true,
+    weight: (d) => (inChristmasWindow(d) || inTetWindow(d) ? 0 : month(d) >= 5 && month(d) <= 10 ? 2 : 1),
+    make: (host) => new RainScene(host),
+  },
+  // cầu vồng chỉ tới sau mưa (40%) hoặc gọi tay
+  { id: "rainbow", group: "weather", festive: false, weather: true, weight: () => 0, make: (host) => new RainbowScene(host) },
+  { id: "leaves", group: "weather", festive: false, weather: true, weight: (d) => (month(d) >= 9 && month(d) <= 11 ? 1 : 0), make: (host) => new LeavesScene(host) },
+  { id: "meteor", group: "weather", festive: false, weather: true, weight: (d) => (night(d) ? 0.5 : 0), make: (host) => new MeteorScene(host) },
+  { id: "firefly", group: "weather", festive: false, weather: true, weight: (d) => (hourIn(d, 19, 23) && month(d) >= 4 && month(d) <= 9 ? 1 : 0), make: (host) => new FireflyScene(host) },
+  { id: "flock", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new FlockScene(host) },
+  { id: "bubbles", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => new BubbleScene(host) },
+  { id: "guest", group: "fun", festive: false, weather: false, weight: () => 1, make: (host) => createGuest(host) },
 ];
 
 interface Store {
@@ -142,7 +168,8 @@ export class EventDirector {
 
   configure(cfg: DirectorConfig): void {
     this.cfg = cfg;
-    if (!cfg.events) this.stop();
+    const running = this.active && DEFS.find((e) => e.id === this.active!.id);
+    if (!cfg.events || (!cfg.weather && running && running.weather)) this.stop();
   }
 
   /** Toàn màn hình / trình chiếu / không làm phiền: đang chạy thì kết thúc nhanh. */
