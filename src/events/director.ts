@@ -170,6 +170,8 @@ export interface DirectorHost {
   readonly pets: () => readonly Pet[];
   /** Đang có việc khác chiếm màn hình (bướm bay qua): hoãn sự kiện tự động. */
   readonly blocked: () => boolean;
+  /** B3: pet `winner` đang ăn, con rảnh gần nhất chạy tới xin; false nếu không có con nào. */
+  readonly share: (winner: Pet) => boolean;
 }
 
 export interface DirectorConfig {
@@ -319,6 +321,7 @@ export class EventDirector {
       effects: this.host.effects,
       speech: this.host.speech,
       pets: this.host.pets,
+      share: this.host.share,
       cursor: () => this.cursor,
       scale: Math.max(2, ...pets.map((p) => p.scale)),
     };

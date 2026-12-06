@@ -48,6 +48,11 @@ export class Actors {
     }
   }
 
+  /** Bỏ việc của pet mà không trả về: nơi khác (chia đồ ăn) đã nhận pet. */
+  forget(pet: Pet): void {
+    this.jobs = this.jobs.filter((j) => j.pet !== pet);
+  }
+
   release(): void {
     for (const j of this.jobs) if (j.pet.engaged) j.pet.release("idle");
     this.jobs = [];

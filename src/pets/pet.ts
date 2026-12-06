@@ -787,6 +787,18 @@ export class Pet {
     return this.state === "ride" && this.stateTime >= this.hopTime;
   }
 
+  /** Scene (khinh khí cầu) giữ pet tại góc trên trái (x, y), ngồi hoặc vỗ cánh; gọi mỗi frame. Người dùng can thiệp thì state đổi khỏi "ride" và scene bỏ pet. */
+  holdAt(x: number, y: number, anim: "sit" | "fly"): void {
+    if (this.state !== "ride") {
+      this.bearer = null;
+      this.enter("ride");
+      this.hopTime = 0;
+    }
+    this.animator.play(anim);
+    this.x = x;
+    this.y = y;
+  }
+
   /** Bong bóng biểu cảm trên đầu, đi theo pet; mỗi pet chỉ một cái. */
   say(effects: Effects, text: string, life = 1.2, style?: BubbleStyle): void {
     const at = this.bubbleAnchor;

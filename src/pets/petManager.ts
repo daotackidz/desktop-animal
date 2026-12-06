@@ -8,6 +8,7 @@ import type { EventId } from "../events/scene";
 import { GroundItems, type GroundItem } from "../effects/groundItems";
 import { spriteCache } from "../sprites/spriteCache";
 import { Hunger } from "./hunger";
+import { lineUp } from "./follow";
 import { GRAVITY, Pet } from "./pet";
 import { CALLS } from "./phrases";
 import { PlayDirector } from "./play";
@@ -51,6 +52,15 @@ const RIDE_COOLDOWN = 300;
 const RIDE_REACH = 200;
 const RIDE_TIME: [number, number] = [4, 7];
 const RIDERS = new Set(["bird", "duck", "hamster"]);
+const SHARE_REACH = 500; // px: con xin ăn phải ở trong tầm này
+const SHARE_CHANCE = 0.4;
+const SHARE_CHANCE_BY_KIND: Partial<Record<string, number>> = { dragon: 0.8, hamster: 0 };
+const FOLLOW_CHANCE = 0.04; // mỗi lần dò
+const FOLLOW_COOLDOWN = 180; // toàn cục
+const FOLLOW_REACH = 400;
+const FOLLOW_MAX = 4; // số con theo sau
+const FOLLOW_TIME: [number, number] = [8, 15];
+const FOLLOW_SIT_GAP = 0.3; // s giữa hai con ngồi xuống lúc kết thúc
 const BUTTERFLY_LIFE = 15;
 const TALK_AFTER_GREET = 0.4;
 const ANNOYED_GREET = 0.5; // đang khó chịu thì ít chào nhau hơn
@@ -64,13 +74,13 @@ const LEAF_MONTH = 8; // getMonth() từ tháng 9
 export type DebugAction =
   | "poop" | "pee" | "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn"
   | "toy" | "scratch" | "drink" | "perch" | "butterfly" | "leaf" | "soap"
-  | "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate" | "ride" | "hungry";
+  | "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate" | "ride" | "hungry" | "share" | "follow";
 
-type InteractionKind = "leapfrog" | "groom" | "ride" | "butterfly";
+type InteractionKind = "leapfrog" | "groom" | "ride" | "butterfly" | "share" | "follow";
 
 interface Interaction {
   kind: InteractionKind;
-  /** leapfrog: [con cúi, con nhảy]; groom: [con chải, con được chải]; ride: [con cõng, con cưỡi]; butterfly: [pet]. */
+  /** leapfrog: [con cúi, con nhảy]; groom: [con chải, con được chải]; ride: [con cõng, con cưỡi]; butterfly: [pet]; share: [con ăn, con xin]; follow: [đầu đàn, ...các con theo sau]. */
   members: Pet[];
   phase: number;
   /** Giây kể từ đầu giai đoạn hiện tại. */
@@ -140,6 +150,7 @@ export class PetManager {
       speech: this.speech,
       pets: () => this.pets,
       blocked: () => this.interactions.some((ix) => ix.kind === "butterfly"),
+      share: (winner) => this.shareFood(winner),
     });
   }
 
@@ -315,6 +326,14 @@ export class PetManager {
   private interact(dt: number): void {
     for (const ix of [...this.interactions]) {
       ix.time += dt;
+      if (ix.kind === "follow") {
+        // con theo sau bị kéo thì rời đoàn, các con phía sau dồn lên
+        ix.members = ix.members.filter((m, i) => i === 0 || (m.engaged && this.pets.includes(m)));
+        if (ix.members.length < 2 && ix.members[0].engaged) {
+          this.finish(ix, "sit");
+          continue;
+        }
+      }
       if (ix.members.some((m) => !m.engaged) || ix.time > ix.limit) {
         this.cancel(ix);
         continue;
@@ -322,6 +341,8 @@ export class PetManager {
       if (ix.kind === "leapfrog") this.stepLeapfrog(ix);
       else if (ix.kind === "groom") this.stepGroom(ix, dt);
       else if (ix.kind === "ride") this.stepRide(ix);
+      else if (ix.kind === "share") this.stepShare(ix);
+      else if (ix.kind === "follow") this.stepFollow(ix);
       else this.stepButterfly(ix);
     }
     if ((this.scanTimer -= dt) > 0) return;
@@ -348,6 +369,7 @@ export class PetManager {
       }
     }
     if (!this.canOpen) return;
+    if (this.tryFollow()) return;
     for (let i = 0; i < this.pets.length; i++) {
       const a = this.pets[i];
       if (!this.free(a)) continue;
@@ -528,6 +550,116 @@ export class PetManager {
     }
   }
 
+  // ---- B3 chia đồ ăn -----------------------------------------------------
+
+  /** Con `winner` đang ăn: con đang đói (hoặc, nếu không chỉ xét con đói, con rảnh) gần nhất, cùng mặt đỡ, chạy tới xin. Người dùng kích hoạt nên không tính vào hạn mức. */
+  private shareFood(winner: Pet, hungryOnly = false): boolean {
+    if (winner.engaged) return false;
+    let best: Pet | null = null;
+    let bestDx = SHARE_REACH;
+    for (const p of this.pets) {
+      if (p === winner || p.engaged || !(p.hungry || (!hungryOnly && p.sociable)) || !this.sameSurface(winner, p)) continue;
+      const dx = Math.abs(p.centerX - winner.centerX);
+      if (dx < bestDx) [best, bestDx] = [p, dx];
+    }
+    if (!best) return false;
+    const nextStart = this.nextStart;
+    const ix = this.start("share", [winner, best], best.centerX < winner.centerX ? -1 : 1, 0, 8);
+    this.nextStart = nextStart;
+    const x = winner.centerX - ix.dir * (winner.width + best.width) * 0.45;
+    best.walkTo(Math.min(this.stage.width - best.width / 2, Math.max(best.width / 2, x)), true);
+    best.forgetFood(); // đang đi (không còn seek) nên chỉ xóa mục tiêu, không đổi state
+    return true;
+  }
+
+  private stepShare(ix: Interaction): void {
+    const [winner, asker] = ix.members;
+    if (ix.phase === 0) {
+      if (!asker.arrived) return;
+      asker.perform("sit");
+      asker.faceTo(winner.centerX);
+      asker.say(this.effects, "?");
+      this.nextPhase(ix, 4);
+    } else if (ix.phase === 1) {
+      if (ix.time < 0.9) return;
+      const kind = winner.config.kind;
+      ix.turns = Math.random() < (SHARE_CHANCE_BY_KIND[kind] ?? SHARE_CHANCE) ? 1 : 0;
+      if (ix.turns) {
+        const food = (p: Pet) => p.perform(p.has("eat") ? "eat" : "happy", 3);
+        food(winner);
+        food(asker);
+        this.speech.react(winner, "social", "shareGive", true);
+        this.speech.react(asker, "eat");
+        asker.say(this.effects, "♥");
+      } else {
+        winner.say(this.effects, kind === "hamster" ? "💢" : "…");
+        asker.say(this.effects, "💧");
+        this.speech.react(asker, "lostFood");
+      }
+      this.nextPhase(ix, 5);
+    } else if (ix.time >= (ix.turns ? 3 : 2)) {
+      if (ix.turns) this.finish(ix);
+      else {
+        this.close(ix);
+        for (const m of ix.members) if (m.engaged) m.release("idle");
+      }
+    }
+  }
+
+  // ---- B6 đi theo đầu đàn --------------------------------------------------
+
+  /** Không chạy ở chế độ yên tĩnh (scan đã chặn). `leader` cho trước: gọi tay, bỏ qua xác suất và cooldown. */
+  private tryFollow(leader?: Pet): boolean {
+    if (!leader && (this.coolingDown("follow") || Math.random() > FOLLOW_CHANCE)) return false;
+    const leaders = leader
+      ? [leader]
+      : this.pets.filter((p) => p.state === "walk" && this.free(p)).sort((a, b) => Number(b.config.kind === "dragon") - Number(a.config.kind === "dragon"));
+    for (const lead of leaders) {
+      const followers = this.pets
+        .filter((p) => p !== lead && this.free(p) && (p.state === "idle" || p.state === "sit") && Math.abs(p.centerX - lead.centerX) <= FOLLOW_REACH && this.sameSurface(lead, p))
+        .sort((a, b) => Math.abs(a.centerX - lead.centerX) - Math.abs(b.centerX - lead.centerX))
+        .slice(0, FOLLOW_MAX);
+      if (followers.length === 0) continue;
+      this.cooldowns.set("follow", this.clock + FOLLOW_COOLDOWN);
+      const time = rand(...FOLLOW_TIME);
+      const dir = lead.facing;
+      const ix = this.start("follow", [lead, ...followers], dir, 0, time + 3);
+      ix.mark = time;
+      lead.perform("walk", time + 1);
+      lead.facing = dir;
+      this.speech.react(lead, null, "followLead");
+      for (const f of followers) f.say(this.effects, "!");
+      return true;
+    }
+    return false;
+  }
+
+  private stepFollow(ix: Interaction): void {
+    const [lead, ...rest] = ix.members;
+    if (ix.phase === 0) {
+      if (lead.facing !== ix.dir) {
+        // đầu đàn quay đầu: con gần nhất thành con đứng ngay sau
+        ix.dir = lead.facing;
+        rest.sort((a, b) => Math.abs(a.centerX - lead.centerX) - Math.abs(b.centerX - lead.centerX));
+        ix.members = [lead, ...rest];
+      }
+      if (ix.time < ix.mark) {
+        lineUp(lead.centerX, ix.dir, lead.width, rest, lead.config.kind === "hamster", this.stage.width);
+        return;
+      }
+      lead.perform("sit");
+      this.nextPhase(ix, rest.length * FOLLOW_SIT_GAP + 3);
+      return;
+    }
+    // kết thúc: các con theo sau ngồi lần lượt
+    rest.forEach((m, i) => {
+      if (ix.time >= (i + 1) * FOLLOW_SIT_GAP && m.state !== "sit") m.perform("sit");
+    });
+    if (ix.time < rest.length * FOLLOW_SIT_GAP + 0.6) return;
+    if (Math.random() < 0.5) lead.say(this.effects, "♪");
+    this.finish(ix, ...ix.members.map(() => "sit" as const));
+  }
+
   // ---- A9 bắt bướm --------------------------------------------------------
 
   private pickFlier(): FlierKind {
@@ -629,6 +761,7 @@ export class PetManager {
     this.effects.eatTreat();
     winner.eat();
     this.potty.ate(winner);
+    this.shareFood(winner, true); // chỉ con đang đói chạy tới (bánh riêng của feedPet thì không ai đói)
   }
 
   /**
@@ -808,7 +941,7 @@ export class PetManager {
    * Thử nhanh từ console (bật DEBUG_KEY); `index`: pet thứ mấy.
    * Vệ sinh: "poop" | "pee"; pet tự làm: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn";
    * vật thể: "toy" | "scratch" | "drink" | "perch"; đặc trưng loài: "wallow" | "swim" | "worm" | "call" | "crow" | "slide" | "ruminate";
-   * "hungry": ép pet đói lâu; "ride": pet `index` đậu lên lưng con khác ở gần; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
+   * "hungry": ép pet đói lâu; "share": pet `index` ăn và con gần nhất chạy tới xin; "follow": pet `index` dẫn đầu, các con rảnh ở gần đi theo; "ride": pet `index` đậu lên lưng con khác ở gần; vật bay: "butterfly" | "leaf" | "soap". "yawn" cho cả những con ở gần ngáp lây.
    */
   debug(action: DebugAction, index = 0): boolean {
     const pet = this.pets[index];
@@ -820,6 +953,15 @@ export class PetManager {
       pet.mood.full = 10; // đói lâu: bong bóng bánh và đi tìm chủ (nếu tính năng đang bật)
       pet.mood.refresh(this.clock, this.pets.length <= 1);
       return true;
+    }
+    if (action === "share") {
+      if (pet.busy || pet.engaged || this.interactions.length > 0) return false;
+      pet.eat();
+      return this.shareFood(pet);
+    }
+    if (action === "follow") {
+      if (pet.busy || pet.engaged || this.interactions.length > 0) return false;
+      return this.tryFollow(pet);
     }
     if (action === "ride") {
       if (this.interactions.length > 0) return false;

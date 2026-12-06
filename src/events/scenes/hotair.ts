@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../../core/clickThrough";
+import type { Pet } from "../../pets/pet";
 import { HOTAIR_BALLOON, HOTAIR_H, HOTAIR_W } from "../art";
 import { available, awake, bake, contains, ImageArea, NO_RECTS, pick, rand, type EventScene, type SceneArea, type SceneHost } from "../scene";
 
@@ -7,13 +8,27 @@ const MAX_CLICKS = 2;
 const TREAT_CHANCE = 0.4;
 const SANDBAG = ["..oo..", ".onNo.", "onnnNo", "onnNNo", "oNnNNo", ".oooo."];
 
+const BOARD_REACH = 160; // px: giỏ bay ngang trong tầm này thì pet đủ gần để nhảy lên
+const MAX_RIDERS = 2;
+const HOP_TIME = 1.1;
+const RIDE_TIME: [number, number] = [4, 7];
+const BASKET_TOP = 32; // hàng ảnh là mặt giỏ (tính cả viền)
+
+/** Pet đậu trong giỏ: `t` đếm từ lúc nhảy lên; `from` là chỗ pet đứng lúc nhảy. */
+interface Rider {
+  pet: Pet;
+  t: number;
+  stay: number;
+  from: Point;
+}
+
 interface Bag {
   x: number;
   y: number;
   vy: number;
 }
 
-/** V2: khinh khí cầu trôi chéo lên 25–30 s; bird/dragon bay theo một đoạn; bấm thì thả túi cát hoặc (40%) một cái bánh. */
+/** V2: khinh khí cầu trôi chéo lên 25–30 s; bird/dragon bay lên đậu vào giỏ một đoạn rồi bay xuống; bấm thì thả túi cát hoặc (40%) một cái bánh. */
 export class HotAirScene implements EventScene {
   readonly id = "hotair";
   done = false;
@@ -32,7 +47,8 @@ export class HotAirScene implements EventScene {
   private time = 0;
   private clicks = 0;
   private ending = false;
-  private flyAt = 0.4;
+  private readonly riders: Rider[] = [];
+  private boardAt = 1;
   private x = 0;
   private y = 0;
   private images: { balloon: HTMLCanvasElement; bag: HTMLCanvasElement } | null;
@@ -64,13 +80,51 @@ export class HotAirScene implements EventScene {
     this.hit.y = this.y;
   }
 
-  /** Chim và rồng nhỏ bay theo hướng khinh khí cầu một đoạn. */
-  private chase(): void {
+  /** Chim và rồng nhỏ ở gần chỗ giỏ bay ngang thì nhảy lên đậu. Dò 3 lần mỗi giây. */
+  private board(): void {
+    this.boardAt = this.time + 0.33;
+    if (this.riders.length >= MAX_RIDERS || this.ending || this.time > this.dur * 0.6) return;
+    const cx = this.x + this.bw / 2;
     for (const p of this.host.pets()) {
       const kind = p.config.kind;
       if ((kind !== "bird" && kind !== "dragon") || !p.has("fly") || !available(p, this.host.stage)) continue;
-      p.faceTo(this.dir > 0 ? this.W : 0);
-      p.perform("fly", rand(3, 5));
+      if (Math.abs(p.centerX - cx) > BOARD_REACH || this.riders.some((r) => r.pet === p)) continue;
+      p.engaged = true;
+      p.faceTo(cx);
+      this.riders.push({ pet: p, t: 0, stay: rand(...RIDE_TIME), from: { x: p.x, y: p.y } });
+      this.host.speech.react(p, "festive", this.riders.length === 1 ? "hotairSeen" : undefined, true);
+      if (this.riders.length >= MAX_RIDERS) return;
+    }
+  }
+
+  /** Mỗi frame: pet nhảy cung lên giỏ rồi bám theo giỏ; hết giờ (hoặc scene dừng) thì bay xuống. Người dùng can thiệp thì bỏ. */
+  private stepRiders(dt: number): void {
+    const s = this.s;
+    for (let i = this.riders.length - 1; i >= 0; i--) {
+      const r = this.riders[i];
+      const p = r.pet;
+      if (!p.engaged || (p.state !== "ride" && r.t > 0) || !this.host.pets().includes(p)) {
+        this.riders.splice(i, 1);
+        continue;
+      }
+      r.t += dt;
+      const goalX = this.x + this.bw / 2 - p.width / 2;
+      const goalY = this.y + BASKET_TOP * s - p.height;
+      const k = Math.min(1, r.t / HOP_TIME);
+      if (k < 1) {
+        const arc = 4 * k * (1 - k) * p.height * 1.5;
+        p.holdAt(r.from.x + (goalX - r.from.x) * k, r.from.y + (goalY - r.from.y) * k - arc, "fly");
+        p.faceTo(this.x + this.bw / 2);
+      } else if (r.t < HOP_TIME + r.stay && !this.ending) {
+        p.holdAt(goalX, goalY, "sit");
+        p.facing = this.dir;
+      } else {
+        // bay xuống: fly với thời lượng ngắn thì pet lượn xuống đất
+        p.release("idle");
+        p.facing = this.dir;
+        p.perform("fly", 0.4);
+        this.riders.splice(i, 1);
+      }
     }
   }
 
@@ -78,11 +132,9 @@ export class HotAirScene implements EventScene {
     this.time += dt * (this.ending ? 6 : 1);
     const images = this.images;
     if (!images) return;
-    if (this.time >= this.flyAt) {
-      this.flyAt = Infinity;
-      this.chase();
-    }
     this.place();
+    if (this.time >= this.boardAt) this.board();
+    if (this.riders.length > 0) this.stepRiders(dt);
     const out: SceneArea[] = [];
     for (const b of this.bags) {
       b.vy += GRAVITY * dt;
@@ -96,7 +148,7 @@ export class HotAirScene implements EventScene {
       const y = Math.round(b.y);
       out.push(new ImageArea({ x, y: y - images.bag.height, width: images.bag.width, height: images.bag.height }, `bg|${x}|${y}`, false, images.bag));
     }
-    out.push(new ImageArea({ x: this.x, y: this.y, width: this.bw, height: this.bh }, `hb|${this.x}|${this.y}`, false, images.balloon));
+    out.push(new ImageArea({ x: this.x, y: this.y, width: this.bw, height: this.bh }, `hb|${this.x}|${this.y}`, true, images.balloon));
     this.areas = out;
     if (this.time >= this.dur && this.bags.length === 0) this.done = true;
   }
@@ -125,6 +177,8 @@ export class HotAirScene implements EventScene {
   }
 
   dispose(): void {
+    for (const r of this.riders) if (r.pet.engaged) r.pet.release("fall");
+    this.riders.length = 0;
     this.bags = [];
     this.images = null;
     this.areas = [];

@@ -8,8 +8,12 @@ const COUNT = 14;
 const PAPER: readonly (readonly string[])[] = [["kkkk", "kwwk", "kkkk"], [".kkk", "kwwk", "kkk."]];
 const LIGHT = new Set(["bird", "hamster"]);
 const PUSH_SPEED = 200; // px/s khi bị gió đẩy
+const BRACE_WALK = 0.35; // hệ số tốc độ khi đi ngược gió
+const BRACE_WALKERS = 0.5; // tỉ lệ pet khác đi ngược gió; 35% ngồi hoặc nằm rạp, còn lại đứng yên
+const BRACE_HUNKER = 0.85;
+const LIE_SHARE = 0.4;
 
-/** W7: 8–10 s gió thổi lá và giấy bay ngang; pet nhẹ (bird, hamster) bị đẩy trượt 30–60 px và kêu "Ui gió!". Không có vật thể bấm. */
+/** W7: 8–10 s gió thổi lá và giấy bay ngang; pet nhẹ (bird, hamster) bị đẩy trượt 30–60 px và kêu "Ui gió!"; loài khác đi chậm ngược gió hoặc ngồi/nằm quay lưng né gió. Không có vật thể bấm. */
 export class WindScene implements EventScene {
   readonly id = "wind";
   done = false;
@@ -29,6 +33,8 @@ export class WindScene implements EventScene {
   private readonly live = new Uint8Array(COUNT);
   private readonly grid: CellGrid;
   private readonly push = new Map<Pet, number>();
+  /** Pet đang chống gió: true = đi ngược gió, false = ngồi/nằm quay lưng. */
+  private readonly brace = new Map<Pet, boolean>();
   private gusts = [1.5, 4.5, 7];
   private time = 0;
   private images: HTMLCanvasElement[][] | null;
@@ -85,6 +91,8 @@ export class WindScene implements EventScene {
     this.areas = out;
     this.gust();
     this.stepPush(dt);
+    if (this.brace.size > 0) this.stepBrace();
+    if (this.time >= this.dur) this.settle();
     if (alive === 0 && this.time >= this.dur) this.done = true;
   }
 
@@ -94,11 +102,55 @@ export class WindScene implements EventScene {
     const first = this.gusts.length === 3;
     this.gusts.shift();
     const { speech, stage } = this.host;
+    let braced = false;
     for (const p of this.host.pets()) {
-      if (!LIGHT.has(p.config.kind) || !available(p, stage)) continue;
+      if (!available(p, stage)) continue;
+      if (!LIGHT.has(p.config.kind)) {
+        if (first && this.startBrace(p) && !braced) {
+          braced = true;
+          speech.react(p, null, "windBrace", true);
+        }
+        continue;
+      }
       this.push.set(p, (this.push.get(p) ?? 0) + rand(30, 60));
       if (first) speech.react(p, null, "windGust", true);
     }
+  }
+
+  /** Pet nặng: đi chậm ngược gió, hoặc ngồi/nằm rạp quay lưng về phía gió thổi tới. */
+  private startBrace(p: Pet): boolean {
+    const r = Math.random();
+    if (r >= BRACE_HUNKER) return false;
+    const walk = r < BRACE_WALKERS;
+    p.engaged = true;
+    if (walk) {
+      p.load = BRACE_WALK;
+      p.perform("walk");
+      p.facing = this.dir === 1 ? -1 : 1;
+    } else {
+      p.perform(p.has("lie") && Math.random() < LIE_SHARE ? "lie" : "sit");
+      p.facing = this.dir;
+    }
+    this.brace.set(p, walk);
+    return true;
+  }
+
+  /** Người đi ngược gió không bị quay đầu ở mép; pet bị người dùng đụng tới thì bỏ. */
+  private stepBrace(): void {
+    for (const [p, walk] of this.brace) {
+      if (!p.engaged || !this.host.pets().includes(p)) {
+        p.load = 1;
+        this.brace.delete(p);
+      } else if (walk) p.facing = this.dir === 1 ? -1 : 1;
+    }
+  }
+
+  private settle(): void {
+    for (const [p, walk] of this.brace) {
+      p.load = 1;
+      if (p.engaged) p.release(walk ? "idle" : "sit");
+    }
+    this.brace.clear();
   }
 
   private stepPush(dt: number): void {
@@ -119,10 +171,12 @@ export class WindScene implements EventScene {
   }
 
   stop(): void {
+    this.settle();
     this.done = true;
   }
 
   dispose(): void {
+    this.settle();
     this.push.clear();
     this.images = null;
     this.areas = [];

@@ -67,7 +67,8 @@ export type EventTopic =
   | "rainLove" | "rainHate" | "rainbowSeen" | "leafSeen" | "starSeen" | "wishMade" | "fireflySeen" | "flockSeen" | "bubbleSeen" | "bubblePop" | "guestSeen" | "guestHi"
   | "lanternSeen" | "lanternSpin" | "mooncake" | "ghostSeen" | "ghostChase" | "ghostPop" | "candy"
   | "bouquetSeen" | "bouquetGive" | "bouquetThanks" | "birthdayWish" | "birthdayBlow"
-  | "hotairSeen" | "hotairDrop" | "icecartSeen" | "icecreamEat" | "windGust" | "windSeen";
+  | "hotairSeen" | "hotairDrop" | "icecartSeen" | "icecreamEat" | "windGust" | "windSeen"
+  | "shareGive" | "followLead" | "bouquetSniff" | "windBrace";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -155,6 +156,10 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   icecreamEat: { vi: ["Kem mát ghê ♥", "Ngọt lịm luôn!", "Liếm liếm~"], en: ["So cold, so good", "Yum, yum ♥", "Lick lick~"] },
   windGust: { vi: ["Ui gió!", "Gió thổi bay em!", "Ối, bay mất!"], en: ["Whoa, wind!", "Blown away!", "Oof, gusty!"] },
   windSeen: { vi: ["Gió mạnh ghê!", "Mát mà lạnh~"], en: ["Big gusts!", "Breezy~"] },
+  shareGive: { vi: ["Chia bạn nè ♥", "Ăn chung nha!"], en: ["Let's share ♥", "Have some!"] },
+  followLead: { vi: ["Theo mình nè ♪", "Đi dạo thôi!"], en: ["Follow me ♪", "Let's go!"] },
+  bouquetSniff: { vi: ["Thơm quá đi ♥", "Hoa gì thơm thế?"], en: ["Smells lovely ♥", "Ooh, flowers!"] },
+  windBrace: { vi: ["Gió to quá!", "Bám chặt nào!", "Ngồi xuống thôi…"], en: ["So windy!", "Hold on tight!", "Staying low…"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {

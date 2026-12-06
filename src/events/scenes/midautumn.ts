@@ -1,9 +1,10 @@
 import type { Point, Rect } from "../../core/clickThrough";
+import { lineUp } from "../../pets/follow";
 import type { Pet } from "../../pets/pet";
 import { EVENT_PALETTE, LANTERN_FRAMES, LANTERN_H, LANTERN_STICK_LEN, LANTERN_VARIANTS, LANTERN_W, MOON, MOON_H, MOON_W, MOONCAKE_FRAMES } from "../art";
 import { Actors } from "../actors";
 import { Drops } from "../drops";
-import { available, awake, bake, clamp, contains, ImageArea, NO_RECTS, pick, rand, sameRects, type EventScene, type SceneArea, type SceneHost } from "../scene";
+import { available, awake, bake, contains, ImageArea, NO_RECTS, pick, rand, sameRects, type EventScene, type SceneArea, type SceneHost } from "../scene";
 
 const WAIT = 4; // s đèn đứng chờ sau khi rơi bánh
 const MOON_IN = 3;
@@ -87,8 +88,10 @@ export class MidAutumnScene implements EventScene {
   }
 
   private eat(p: Pet): void {
+    // B3: con nhặt được bánh có thể chia cho con rảnh gần nhất; chia thì tương tác chia đồ lo phần còn lại
     p.perform(p.has("eat") ? "eat" : "happy", 3);
     this.host.speech.react(p, "giftFood", "mooncake", true);
+    if (this.host.share(p)) this.actors.forget(p);
   }
 
   update(dt: number): void {
@@ -132,19 +135,12 @@ export class MidAutumnScene implements EventScene {
     this.moonOut = this.time;
   }
 
-  /** Mỗi 0,5 s: pet theo thứ tự, mỗi con đứng sau con trước một thân. */
+  /** Mỗi 0,5 s: pet xếp hàng theo đèn (B6: giữ khoảng cách, tụt thì chạy, tới nơi thì cùng hướng). */
   private stepFollow(): void {
-    const cx = this.lx + this.lw / 2;
-    let off = this.lw * 0.5;
     for (let i = this.follow.length - 1; i >= 0; i--) {
       if (!this.follow[i].engaged || !this.host.pets().includes(this.follow[i])) this.follow.splice(i, 1);
     }
-    for (const p of this.follow) {
-      off += p.width * 0.55;
-      const target = clamp(cx - this.dir * off, p.width / 2, this.W - p.width / 2);
-      p.walkTo(target, Math.abs(target - p.centerX) > 120);
-      off += p.width * 0.55;
-    }
+    lineUp(this.lx + this.lw / 2, this.dir, this.lw, this.follow, false, this.W);
   }
 
   /** Đèn dừng: bánh văng ra cho mỗi con (hoặc 2 cái nếu không có ai theo), pet được thả đi nhặt. */
@@ -168,8 +164,8 @@ export class MidAutumnScene implements EventScene {
       const near = this.host.pets()
         .filter((q) => available(q, this.host.stage) && !this.actors.has(q))
         .sort((a, b) => Math.abs(a.centerX - cake.x) - Math.abs(b.centerX - cake.x))
-        .slice(0, 2);
-      near.forEach((q, i) => this.actors.go(q, cake.x + (i === 0 ? -1 : 1) * q.width * 0.3, false, 3, (z) => this.eat(z)));
+        .slice(0, 1);
+      near.forEach((q) => this.actors.go(q, cake.x, false, 3, (z) => this.eat(z)));
       return true;
     }
     if ((this.phase === "walk" || this.phase === "wait") && this.spin <= 0 && contains(this.hit, p)) {

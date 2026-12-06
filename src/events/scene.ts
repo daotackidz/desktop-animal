@@ -26,6 +26,7 @@ export interface SceneHost {
   readonly speech: SpeechDirector;
   readonly pets: () => readonly Pet[];
   readonly cursor: () => Point | null;
+  readonly share: (winner: Pet) => boolean;
   /** Cỡ ô pixel của vật thể sự kiện: max(2, scale lớn nhất của các pet đang hiện). */
   readonly scale: number;
 }

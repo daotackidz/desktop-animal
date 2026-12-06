@@ -17,7 +17,7 @@ export class BouquetScene implements EventScene {
   readonly id = "bouquet";
   done = false;
   areas: readonly SceneArea[] = [];
-  readonly hitRects: readonly Rect[] = NO_RECTS;
+  hitRects: readonly Rect[] = NO_RECTS;
   private readonly s: number;
   private readonly W: number;
   private readonly actors = new Actors();
@@ -31,7 +31,7 @@ export class BouquetScene implements EventScene {
     const s = (this.s = host.scale);
     this.W = host.stage.width;
     this.img = bake(BOUQUET, s);
-    this.drops = new Drops(host, this.actors, (_d, pet) => this.picked(pet), { hold: 0.3, tidy: 15, fall: host.stage.height / FALL_TIME });
+    this.drops = new Drops(host, this.actors, (_d, pet) => this.picked(pet), { hold: 0.3, tidy: 15, fall: host.stage.height / FALL_TIME, click: true });
     const n = Math.round(rand(3, 4));
     for (let i = 0; i < n; i++) this.pending.push(i * rand(1.2, 2.2));
     const { speech } = host;
@@ -87,6 +87,7 @@ export class BouquetScene implements EventScene {
     this.carries = this.carries.filter((c) => this.actors.has(c.giver));
     this.actors.step(dt, this.host.pets());
     this.drops.update(dt);
+    this.hitRects = this.drops.hitRects;
     const out: SceneArea[] = [];
     this.drops.build(out);
     // bó hoa đang được mang: bám theo mõm con tặng
@@ -100,8 +101,24 @@ export class BouquetScene implements EventScene {
     if (this.pending.length === 0 && this.drops.empty && this.carries.length === 0) this.done = true;
   }
 
-  click(_p: Point): boolean {
-    return false;
+  /** Bấm vào bó hoa nằm sàn: tim bay lên, con rảnh gần nhất chạy tới ngửi rồi vui lên; bó hoa vẫn nằm đó. */
+  click(p: Point): boolean {
+    const d = this.drops.take(p);
+    if (!d) return false;
+    const { effects, stage } = this.host;
+    effects.heart(d.x, d.y - d.img.height, this.s);
+    this.drops.add(d.img, d.x, d.y, d.tag);
+    const near = this.host.pets()
+      .filter((q) => available(q, stage) && !this.actors.has(q))
+      .reduce<Pet | null>((a, b) => (!a || Math.abs(b.centerX - d.x) < Math.abs(a.centerX - d.x) ? b : a), null);
+    if (near) this.actors.go(near, d.x, false, 2.5, (q) => this.sniff(q));
+    return true;
+  }
+
+  private sniff(pet: Pet): void {
+    pet.perform("happy", 2.5);
+    this.heartOver(pet);
+    this.host.speech.react(pet, "gift", "bouquetSniff", true);
   }
 
   stop(): void {
