@@ -22,6 +22,7 @@ export async function openPetMenu(pet: Pet, manager: PetManager): Promise<void> 
       { text: chasing ? "Thôi chạy theo chuột" : "Chạy theo chuột", action: () => pet.toggleChase() },
       ...(waste > 0 ? [{ text: `Dọn dẹp (${waste})`, action: () => manager.cleanAll() }] : []),
       { item: "Separator" },
+      { text: "Thả bóng", action: () => manager.dropBall() },
       { text: "Nói gì đi!", action: () => manager.speech.sayNow(pet) },
       { text: "Gọi sự kiện bất ngờ", action: () => manager.events.trigger(null, pet) },
       { text: silenced ? "Cho nói lại" : "Im lặng 10 phút", action: () => manager.speech.setSilenced(pet, !silenced) },

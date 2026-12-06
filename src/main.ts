@@ -66,7 +66,7 @@ function syncQuietItem(on: boolean): void {
 }
 
 attachPetPointer(stage.canvas, pets, clickThrough);
-// thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo")
+// thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons"), pets.dropBall()
 // giả lập: setHour(23) / setHour(null) đổi giờ; fakeFullscreen(true) giả có ứng dụng toàn màn hình
 if (DEBUG) Object.assign(window, { pets, setHour: (h: number | null) => rhythm.setHour(h), fakeFullscreen: (on: boolean) => setFullscreen(on) });
 window.addEventListener("beforeunload", () => pets.speech.save());
@@ -101,6 +101,7 @@ clickThrough.start().catch((err) => console.error(err));
 initPlatforms().catch((err) => console.error(err));
 initWalls().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
+listen("drop-ball", () => pets.dropBall()).catch((err) => console.error(err));
 listen<{ id: string | null }>("trigger-event", (e) => pets.event(e.payload.id as EventId | null)).catch((err) => console.error(err));
 /** Ẩn do người dùng (mục khay) và do ứng dụng toàn màn hình; overlay chỉ hiện khi cả hai đều không. */
 let userHidden = false;

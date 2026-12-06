@@ -323,6 +323,7 @@ export class PetManager {
     if ((this.scanTimer -= dt) > 0) return;
     this.scanTimer = SCAN_PERIOD;
     this.potty.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
+    this.play.ballScan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     if (!rhythm.quiet) this.play.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     if (!rhythm.quiet && !this.play.busy) this.species.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     this.events.scan(this.clock);
@@ -734,9 +735,14 @@ export class PetManager {
     return this.events.click(p);
   }
 
-  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
+  /** Thử nhanh từ console (bật DEBUG_KEY): `pets.event("sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons")`, bỏ trống = ngẫu nhiên; `index`: pet bị UFO bắt. */
   event(id: EventId | null = null, index?: number): boolean {
     return this.events.trigger(id, index === undefined ? undefined : this.pets[index]);
+  }
+
+  /** Thả bóng (khay, menu chuột phải): gọi tay nên chạy cả khi ở chế độ yên tĩnh. */
+  dropBall(): boolean {
+    return this.play.dropBall(this.pets);
   }
 
   /** Đồ chơi đang nằm dưới điểm `p` (để nhấc lên ném). */

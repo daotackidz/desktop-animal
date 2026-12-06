@@ -4,8 +4,12 @@ import type { Effects } from "../effects/effects";
 import type { Pet } from "../pets/pet";
 import { DEBUG } from "../pets/potty";
 import type { SpeechDirector } from "../pets/speech";
-import { inChristmasMain, inChristmasWindow } from "./calendar";
+import { inChristmasMain, inChristmasWindow, inTetWindow, isValentine, newYearNight } from "./calendar";
 import { NO_AREAS, NO_RECTS, pick, rand, type EventId, type EventScene, type SceneArea, type SceneHost, type SceneOptions } from "./scene";
+import { BalloonScene } from "./scenes/balloons";
+import { BlossomScene } from "./scenes/blossom";
+import { FireworksScene } from "./scenes/fireworks";
+import { LionScene } from "./scenes/lion";
 import { SleighScene } from "./scenes/sleigh";
 import { SnowScene } from "./scenes/snow";
 import { createUfo } from "./scenes/ufo";
@@ -38,6 +42,7 @@ interface EventDef {
 }
 
 const month = (d: Date) => d.getMonth() + 1;
+const hourIn = (d: Date, from: number, to: number) => d.getHours() >= from && d.getHours() < to;
 
 const DEFS: readonly EventDef[] = [
   {
@@ -57,6 +62,11 @@ const DEFS: readonly EventDef[] = [
     make: (host) => new SnowScene(host),
   },
   { id: "ufo", group: "fun", festive: false, weather: false, weight: () => 1, make: (host, opts) => createUfo(host, opts) },
+  // ngoài mốc giao thừa: trong cửa sổ Tết, tối 19:00–23:00
+  { id: "fireworks", group: "festive", festive: true, weather: false, weight: (d) => (inTetWindow(d) && hourIn(d, 19, 23) ? 1 : 0), make: (host) => new FireworksScene(host) },
+  { id: "lion", group: "festive", festive: true, weather: false, weight: (d) => (inTetWindow(d) && hourIn(d, 8, 21) ? 1 : 0), make: (host) => new LionScene(host) },
+  { id: "blossom", group: "festive", festive: true, weather: false, weight: (d) => (inTetWindow(d) && hourIn(d, 8, 22) ? 1 : 0), make: (host) => new BlossomScene(host) },
+  { id: "balloons", group: "festive", festive: true, weather: false, weight: (d) => (isValentine(d) && hourIn(d, 8, 22) ? 1 : 0), make: (host) => new BalloonScene(host) },
 ];
 
 interface Store {
@@ -168,19 +178,26 @@ export class EventDirector {
   scan(clock: number): void {
     if (clock < this.checkAt) return;
     this.checkAt = clock + CHECK;
-    if (this.active || this.queued || !this.cfg.events) return;
-    if (this.nextAt < 0) this.schedule(clock);
-    if (!this.gatesOpen(clock)) return;
+    if (!this.cfg.events) return;
     const d = this.now();
-    const sure = inChristmasMain(d) && this.store.guaranteed.sleigh !== d.getFullYear();
+    // pháo hoa giao thừa: bảo đảm bắn đúng phút 00:00; sự kiện khác đang chạy thì nhường chỗ
+    const night = newYearNight(d);
+    const midnight = night !== null && night.secs <= 0 && this.store.guaranteed[night.id] !== night.year ? night : null;
+    if (night && night.secs <= 10 && this.store.guaranteed[night.id] !== night.year && this.active && this.active.id !== "fireworks") this.stop();
+    if (this.active || this.queued) return;
+    if (this.nextAt < 0) this.schedule(clock);
+    if (!this.gatesOpen(clock, midnight !== null)) return;
+    const christmas = inChristmasMain(d) && this.store.guaranteed.sleigh !== d.getFullYear();
+    const sure = midnight !== null || christmas;
     if (!sure && clock < this.nextAt) return;
-    const def = sure ? DEFS[0] : this.choose(d);
+    const def = midnight ? DEFS.find((e) => e.id === "fireworks")! : christmas ? DEFS[0] : this.choose(d);
     if (!def || !this.begin(def, {})) {
-      this.nextAt = clock + RETRY;
+      if (!sure) this.nextAt = clock + RETRY;
       return;
     }
     this.store.last[def.id] = d.getTime();
-    if (sure) this.store.guaranteed[def.id] = d.getFullYear();
+    if (midnight) this.store.guaranteed[midnight.id] = midnight.year;
+    else if (christmas) this.store.guaranteed[def.id] = d.getFullYear();
     this.lastGroup = def.group;
     this.saveStore();
     this.schedule(clock);
@@ -241,29 +258,30 @@ export class EventDirector {
   }
 
   /** Cổng chặn (chỉ hoãn): mới mở app, không có pet, overlay ẩn, người dùng vắng, toàn màn hình, bướm đang bay. */
-  private gatesOpen(clock: number): boolean {
+  private gatesOpen(clock: number, ignoreAbsent = false): boolean {
     return (
       clock >= BOOT &&
       this.host.pets().length > 0 &&
       !this.hidden &&
       !this.busy &&
-      clock - this.cursorMoved < ABSENT &&
+      (ignoreAbsent || clock - this.cursorMoved < ABSENT) &&
       !this.host.blocked()
     );
   }
 
   private choose(d: Date): EventDef | null {
-    const festiveWindow = inChristmasWindow(d);
+    // có sự kiện lễ nào đang trong cửa sổ của nó (Giáng sinh, Tết, Valentine)
+    const festiveWindow = DEFS.some((def) => def.festive && def.weight(d) > 0);
     const ready = DEFS.filter((def) => {
       if (def.weight(d) <= 0 || (def.weather && !this.cfg.weather)) return false;
-      const wait = def.festive && festiveWindow ? FESTIVE_COOLDOWN : COOLDOWN;
+      const wait = def.festive ? FESTIVE_COOLDOWN : COOLDOWN;
       return d.getTime() - (this.store.last[def.id] ?? 0) >= wait * 1000;
     });
     // không lặp cùng nhóm với lần trước, trừ trong cửa sổ lễ
     const fresh = festiveWindow ? ready : ready.filter((def) => def.group !== this.lastGroup);
     const pool = fresh.length > 0 ? fresh : ready;
-    const festive = pool.filter((def) => def.festive && festiveWindow);
-    const plain = pool.filter((def) => !(def.festive && festiveWindow));
+    const festive = pool.filter((def) => def.festive);
+    const plain = pool.filter((def) => !def.festive);
     const from = festive.length > 0 && (plain.length === 0 || Math.random() < FESTIVE_SHARE) ? festive : plain;
     let r = Math.random() * from.reduce((sum, def) => sum + def.weight(d), 0);
     for (const def of from) if ((r -= def.weight(d)) <= 0) return def;

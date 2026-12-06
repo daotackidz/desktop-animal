@@ -5,7 +5,7 @@ import type { Pet } from "../pets/pet";
 import type { SpeechDirector } from "../pets/speech";
 import { EVENT_PALETTE, type EventFrame } from "./art";
 
-export type EventId = "sleigh" | "snow" | "ufo";
+export type EventId = "sleigh" | "snow" | "ufo" | "fireworks" | "lion" | "blossom" | "balloons";
 
 /** Một vùng vẽ của scene, cùng dạng với cluster hiệu ứng: `rect` phải là đối tượng mới mỗi khi `key` đổi. */
 export interface SceneArea {
@@ -84,6 +84,23 @@ export function blit(ctx: CanvasRenderingContext2D, img: CanvasImageSource, r: R
   ctx.scale(-1, 1);
   ctx.drawImage(img, 0, 0, r.width, r.height);
   ctx.restore();
+}
+
+/** Vùng vẽ một ảnh đã bake; `lvl` 1–4 là độ đậm (4 = rõ hẳn). */
+export class ImageArea implements SceneArea {
+  constructor(
+    readonly rect: Rect,
+    readonly key: string,
+    readonly under: boolean,
+    private readonly img: CanvasImageSource,
+    private readonly lvl = 4,
+    private readonly flip = false,
+  ) {}
+  draw(ctx: CanvasRenderingContext2D): void {
+    if (this.lvl < 4) ctx.globalAlpha = this.lvl / 4;
+    blit(ctx, this.img, this.rect, this.flip);
+    ctx.globalAlpha = 1;
+  }
 }
 
 /** Pet thức, đứng trên mặt đất chính, không trong tương tác: dùng được làm vai trong sự kiện. */

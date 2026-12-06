@@ -529,6 +529,13 @@ fn feed(app: &AppHandle) {
     }
 }
 
+/// Thả một quả bóng xuống overlay (menu khay).
+fn drop_ball(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+        let _ = window.emit("drop-ball", ());
+    }
+}
+
 /// Gọi một sự kiện bất ngờ trên overlay (`None` = ngẫu nhiên).
 fn trigger_event(app: &AppHandle, id: Option<&str>) {
     if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
@@ -576,6 +583,7 @@ fn set_quiet_checked(item: tauri::State<QuietItem>, on: bool) {
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Cài đặt…", true, None::<&str>)?;
     let feed_item = MenuItem::with_id(app, "feed", "Cho ăn", true, None::<&str>)?;
+    let ball_item = MenuItem::with_id(app, "ball", "Thả bóng", true, None::<&str>)?;
     let summon_item = MenuItem::with_id(app, "summon", "Gọi thú cưng về", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
@@ -590,9 +598,13 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "event:sleigh", "Xe tuần lộc phát quà", true, None::<&str>)?,
             &MenuItem::with_id(app, "event:snow", "Tuyết rơi", true, None::<&str>)?,
             &MenuItem::with_id(app, "event:ufo", "UFO bắt cóc", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:fireworks", "Pháo hoa", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:lion", "Múa lân + lì xì", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:blossom", "Cành mai/đào", true, None::<&str>)?,
+            &MenuItem::with_id(app, "event:balloons", "Bóng bay tim", true, None::<&str>)?,
         ],
     )?;
-    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &events, &quiet, &toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &feed_item, &ball_item, &summon_item, &events, &quiet, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
@@ -616,6 +628,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "settings" => show_settings(app),
             "feed" => feed(app),
+            "ball" => drop_ball(app),
             "summon" => summon_all(app),
             "toggle" => {
                 if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {

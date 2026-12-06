@@ -22,6 +22,11 @@ const LEVEL = [0.5, 1, 1.5];
 const TOY_LEVEL = [0, 1, 1.5];
 
 const TOY_LIFE = 20;
+const BALL_LIFE = 60; // s không ai (người dùng) chạm thì bóng mất
+const BALL_JOB = 20; // s tối đa một con theo bóng liên tục
+const BALL_PUSHES: [number, number] = [3, 5];
+const BALL_DROP_TRIES = 8;
+const BALL_REPEAT_PENALTY = 400; // px: ưu tiên con khác con vừa đẩy
 const TOY_PUSHES: [number, number] = [2, 4];
 const TOY_PLAY: [number, number] = [1, 2];
 const TOY_SPEED: [number, number] = [120, 220];
@@ -95,6 +100,9 @@ export class PlayDirector {
   private airborne = false;
   private held = false;
   private grabOffset: Point = { x: 0, y: 0 };
+  /** Đồ chơi hiện tại là quả bóng người dùng thả (F8): sống 60 s, nhiều con lần lượt đẩy. */
+  private ballMode = false;
+  private lastPlayer: Pet | null = null;
 
   constructor(
     private readonly stage: Stage,
@@ -152,12 +160,16 @@ export class PlayDirector {
   /** Mỗi frame: dẫn con đang làm việc, và lăn đồ chơi nếu có. */
   step(dt: number, clock: number, pets: readonly Pet[]): void {
     this.clock = clock;
+    if (this.toy && this.toy.age >= this.toy.life) {
+      this.toy = null;
+      this.held = false;
+    }
     if (this.toy) this.stepToy(dt);
     const job = this.job;
     if (!job) return;
     job.time += dt;
     const { pet } = job;
-    const limit = job.kind === "toy" ? TOY_LIFE + 1 : job.phase === "walk" || job.phase === "climb" ? WALK_LIMIT : PHASE_LIMIT;
+    const limit = job.kind === "toy" ? (this.ballMode ? BALL_JOB : TOY_LIFE) + 1 : job.phase === "walk" || job.phase === "climb" ? WALK_LIMIT : PHASE_LIMIT;
     if (!pet.engaged || !pets.includes(pet) || job.time > limit || (job.item && !this.ground.has(job.item))) {
       this.cancel(job, pets.includes(pet));
       return;
@@ -186,6 +198,7 @@ export class PlayDirector {
     pet.events.push("toy");
     const item = this.ground.add("toy", icon, x, pet.feetY, pet.scale, pet.id, TOY_LIFE);
     this.toy = item;
+    this.ballMode = false;
     this.tvx = this.tvy = 0;
     this.airborne = this.held = false;
     this.job = { kind: "toy", pet, phase: "look", time: 0, wait: rand(...TOY_PLAY), pushes: Math.round(rand(...TOY_PUSHES)), item, side: 1, wall: null, done: 0 };
@@ -271,7 +284,11 @@ export class PlayDirector {
     const t = this.toy;
     if (!t || this.held || this.airborne) return;
     if (Math.abs(floorBelow(t.x, t.y, this.stage.height) - t.y) > SAME_LEVEL) {
-      if (this.job?.kind === "toy") this.cancel(this.job, true);
+      if (this.ballMode) {
+        // cửa sổ dưới bóng đã đi: bóng rơi xuống mặt mới
+        this.airborne = true;
+        this.tvy = 0;
+      } else if (this.job?.kind === "toy") this.cancel(this.job, true);
     }
   }
 
@@ -296,13 +313,14 @@ export class PlayDirector {
     this.tvx = this.tvy = 0;
     this.airborne = true;
     this.grabOffset = { x: t.x - p.x, y: t.y - p.y };
-    t.age = Math.min(t.age, t.life - 12);
+    t.age = this.ballMode ? 0 : Math.min(t.age, t.life - 12);
   }
 
   dragToy(p: Point): void {
     const t = this.toy;
     if (!t || !this.held) return;
     const half = t.rect.width / 2;
+    if (this.ballMode) t.age = 0;
     this.ground.move(
       t,
       clamp(p.x + this.grabOffset.x, half, this.stage.width - half),
@@ -316,8 +334,51 @@ export class PlayDirector {
     if (!this.toy || !this.held) return;
     this.held = false;
     this.airborne = true;
+    if (this.ballMode) this.toy.age = 0;
     this.tvx = clamp(v.x, -TOY_THROW_MAX, TOY_THROW_MAX);
     this.tvy = clamp(v.y, -TOY_THROW_MAX, TOY_THROW_MAX);
+  }
+
+  // ---- thả bóng (F8) -----------------------------------------------------------
+
+  /** Thả một quả bóng rơi từ trên cao xuống; chỉ một quả một lúc. */
+  dropBall(pets: readonly Pet[]): boolean {
+    if (this.toy || pets.length === 0) return false;
+    const { width, height } = this.stage;
+    const cell = Math.max(2, ...pets.map((p) => p.fxSize));
+    let x = rand(width * 0.1, width * 0.9);
+    // chọn chỗ rơi xuống thẳng mặt đất chính để pet với tới được
+    for (let i = 0; i < BALL_DROP_TRIES && floorBelow(x, 0, height) < height - SAME_LEVEL; i++) x = rand(width * 0.1, width * 0.9);
+    this.toy = this.ground.add("toy", "ball", x, Math.max(cell * 8, height * 0.2), cell, null, BALL_LIFE);
+    this.ballMode = true;
+    this.tvx = rand(-60, 60);
+    this.tvy = 0;
+    this.airborne = true;
+    this.held = false;
+    return true;
+  }
+
+  /** Mỗi giây: bóng nằm yên trên sàn mà chưa ai đẩy thì giao cho con rảnh gần nhất (ưu tiên con khác lần trước). */
+  ballScan(clock: number, pets: readonly Pet[], free: (p: Pet) => boolean): void {
+    const t = this.toy;
+    if (!t || !this.ballMode) return;
+    this.clock = clock;
+    this.checkToySurface();
+    if (this.job || this.held || this.airborne || Math.abs(t.y - this.stage.height) > SAME_LEVEL) return;
+    let best: Pet | null = null;
+    let bestCost = Infinity;
+    for (const p of pets) {
+      if (!free(p) || !p.has("play") || !this.onFloor(p)) continue;
+      const cost = Math.abs(p.centerX - t.x) + (p === this.lastPlayer ? BALL_REPEAT_PENALTY : 0);
+      if (cost < bestCost) {
+        best = p;
+        bestCost = cost;
+      }
+    }
+    if (!best) return;
+    best.engaged = true;
+    this.lastPlayer = best;
+    this.job = { kind: "toy", pet: best, phase: "chase", time: 0, wait: rand(...TOY_PLAY), pushes: Math.round(rand(...BALL_PUSHES)), item: t, side: 1, wall: null, done: 0 };
   }
 
   // ---- mài móng (Z3) ------------------------------------------------------------
@@ -436,7 +497,7 @@ export class PlayDirector {
   // ---- chung --------------------------------------------------------------------
 
   private finish(job: Job): void {
-    if (job.kind === "toy" && job.item) {
+    if (job.kind === "toy" && job.item && !this.ballMode) {
       this.ground.fade(job.item);
       this.toy = null;
     }
@@ -447,8 +508,10 @@ export class PlayDirector {
 
   /** Bị người dùng ngắt, pet ẩn hoặc quá hạn: vật thể biến mất ngay, pet được thả êm. */
   private cancel(job: Job, present: boolean): void {
-    if (job.item) this.ground.remove(job.item);
-    if (job.kind === "toy") this.toy = null;
+    // bóng của người dùng vẫn ở lại khi con đẩy nó bị ngắt hoặc hết lượt
+    const keep = job.kind === "toy" && this.ballMode && job.item !== null && job.item.age < job.item.life;
+    if (job.item && !keep) this.ground.remove(job.item);
+    if (job.kind === "toy" && !keep) this.toy = null;
     this.job = null;
     if (present && job.pet.engaged) job.pet.release("idle");
   }

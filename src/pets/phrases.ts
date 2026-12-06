@@ -62,7 +62,8 @@ export type EventTopic =
   | "toy" | "scratch" | "roll" | "drink" | "sneeze" | "dustbath" | "perch"
   | "slide" | "wallow" | "swim" | "ruminate" | "worm"
   | "sleighSeen" | "sleighClick" | "giftOpen" | "snowLove" | "snowHate"
-  | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet";
+  | "ufoTaken" | "ufoBack" | "ufoRescued" | "ufoWatch" | "ufoScared" | "ufoGreet"
+  | "fireworksSeen" | "newYear" | "lionSeen" | "lionScared" | "lixiOpen" | "blossomSeen" | "balloonSeen" | "balloonPop";
 
 export const EVENT_LINES: Record<EventTopic, Lines> = {
   pat: { vi: ["Sướng quá à~", "Gãi chỗ này nữa", "Thương ghê ♥", "Hì hì nhột!", "Thêm cái nữa!"], en: ["Purr-fect ♥", "More pets pls", "That tickles!", "Love you ♥"] },
@@ -112,6 +113,14 @@ export const EVENT_LINES: Record<EventTopic, Lines> = {
   ufoWatch: { vi: ["Thả bạn tao ra!", "Đĩa bay đáng ghét!"], en: ["Hey, let go!", "Bad saucer!"] },
   ufoScared: { vi: ["Ối! Chạy thôi!", "Người ngoài hành tinh!"], en: ["Run away!", "Aliens! Hide!"] },
   ufoGreet: { vi: ["Bạn về rồi!", "Kể nghe nào!"], en: ["Welcome back!", "Tell us all!"] },
+  fireworksSeen: { vi: ["Pháo hoa kìa!", "Đẹp quá trời ♥", "Bùm! Sáng rực!"], en: ["Fireworks!", "So pretty ♥", "Boom! Look up!"] },
+  newYear: { vi: ["Chúc mừng năm mới!", "Năm mới vui nha ♥"], en: ["Happy New Year!", "Cheers to the year!"] },
+  lionSeen: { vi: ["Lân tới rồi!", "Múa lân kìa!", "Tùng tùng tùng!"], en: ["Lion dance!", "Here comes the lion!"] },
+  lionScared: { vi: ["Ối, lân to quá!", "Lùi lại, lùi lại…"], en: ["Whoa, so big!", "Back up, back up…"] },
+  lixiOpen: { vi: ["Chúc mừng năm mới!", "Lì xì của em!", "Phát tài phát lộc!"], en: ["Happy Lunar New Year!", "Lucky money!", "Good fortune!"] },
+  blossomSeen: { vi: ["Hoa nở rồi kìa!", "Xuân sang rồi ♥", "Thơm ghê~"], en: ["Blossoms! Spring!", "Smells so nice~"] },
+  balloonSeen: { vi: ["Bóng bay tim kìa!", "Yêu thương bay lên~", "Valentine vui nha ♥"], en: ["Heart balloons!", "Love is in the air", "Happy Valentine's ♥"] },
+  balloonPop: { vi: ["Bụp! Mưa tim ♥", "Tim bay tứ tung!"], en: ["Pop! Hearts!", "Love rain ♥"] },
 };
 
 export const KIND_LINES: Record<PetKind, Lines> = {
