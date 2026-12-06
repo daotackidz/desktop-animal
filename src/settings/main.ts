@@ -214,6 +214,11 @@ const ui = new SettingsUi(document.getElementById("app")!, {
     renderAll();
     persistNow();
   },
+
+  setFlags(patch) {
+    Object.assign(config, patch);
+    persistNow();
+  },
 });
 
 renderAll();
@@ -250,6 +255,9 @@ onConfigChanged((next) => {
   config.potty = next.potty;
   config.events = next.events;
   config.weather = next.weather;
+  config.quiet = next.quiet;
+  config.daily = next.daily;
+  config.autoHide = next.autoHide;
   if (!selectedPet()) selectedId = config.pets[0]?.id ?? null;
   renderAll();
 }).catch((err: unknown) => console.error(err));

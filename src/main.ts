@@ -1,6 +1,7 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
-import { loadConfig, onConfigChanged, SUMMON_EVENT, type SummonPayload } from "./config";
+import { loadConfig, onConfigChanged, saveConfig, SUMMON_EVENT, type SummonPayload } from "./config";
 import { ClickThroughController } from "./core/clickThrough";
 import { initPlatforms, initWalls } from "./core/platforms";
 import { Stage } from "./core/stage";
@@ -8,6 +9,7 @@ import { attachPetPointer } from "./pets/interaction";
 import type { EventId } from "./events/scene";
 import { PetManager } from "./pets/petManager";
 import { DEBUG } from "./pets/potty";
+import { rhythm } from "./pets/rhythm";
 
 const stage = new Stage(document.getElementById("stage") as HTMLCanvasElement);
 const pets = new PetManager(stage);
@@ -42,12 +44,31 @@ function dropX(avoid?: SummonPayload["avoid"]): number {
   return sides.reduce((a, b) => (Math.abs(a - x) <= Math.abs(b - x) ? a : b));
 }
 
-pets.sync(loadConfig());
-onConfigChanged((config) => pets.sync(config, () => dropX())).catch((err) => console.error(err));
+let autoHide = true;
+/** Giá trị quiet đã báo cho mục khay. */
+let quietSent: boolean | null = null;
+const config0 = loadConfig();
+autoHide = config0.autoHide;
+pets.sync(config0);
+syncQuietItem(config0.quiet);
+onConfigChanged((config) => {
+  pets.sync(config, () => dropX());
+  autoHide = config.autoHide;
+  syncQuietItem(config.quiet);
+  applyVisibility();
+}).catch((err) => console.error(err));
+
+/** Dấu tích của mục khay theo config (chỉ gọi khi giá trị đổi). */
+function syncQuietItem(on: boolean): void {
+  if (on === quietSent) return;
+  quietSent = on;
+  invoke("set_quiet_checked", { on }).catch((err) => console.error(err));
+}
 
 attachPetPointer(stage.canvas, pets, clickThrough);
 // thử nhanh trong devtools: pets.debug(tên hành động, chỉ số pet) (xem DebugAction trong petManager.ts), pets.event("sleigh" | "snow" | "ufo")
-if (DEBUG) Object.assign(window, { pets });
+// giả lập: setHour(23) / setHour(null) đổi giờ; fakeFullscreen(true) giả có ứng dụng toàn màn hình
+if (DEBUG) Object.assign(window, { pets, setHour: (h: number | null) => rhythm.setHour(h), fakeFullscreen: (on: boolean) => setFullscreen(on) });
 window.addEventListener("beforeunload", () => pets.speech.save());
 // Resizing the canvas wipes it, so the next render must repaint everything.
 // Mất context GPU thì canvas bị xoá; pet đứng yên sẽ không tự vẽ lại.
@@ -61,10 +82,11 @@ window.addEventListener("resize", () => {
 const FRAME_INTERVAL_MS = 1000 / 30;
 
 let last = performance.now();
+let frameTimer: number | undefined;
 // setTimeout thay cho requestAnimationFrame: rAF đánh thức renderer mỗi vsync (60 lần/s) dù chỉ vẽ 30.
 function frame() {
   // Schedule first so one bad frame can't stop the loop for good.
-  setTimeout(frame, FRAME_INTERVAL_MS);
+  frameTimer = window.setTimeout(frame, FRAME_INTERVAL_MS);
   const now = performance.now();
   // Clamp dt so a backgrounded/suspended webview doesn't teleport pets on resume.
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -80,8 +102,54 @@ initPlatforms().catch((err) => console.error(err));
 initWalls().catch((err) => console.error(err));
 listen("feed", () => pets.feed()).catch((err) => console.error(err));
 listen<{ id: string | null }>("trigger-event", (e) => pets.event(e.payload.id as EventId | null)).catch((err) => console.error(err));
-listen<{ busy: boolean }>("busy-changed", (e) => pets.events.setBusy(e.payload.busy)).catch((err) => console.error(err));
-listen<boolean>("overlay-visible", (e) => pets.events.setHidden(!e.payload)).catch((err) => console.error(err));
+/** Ẩn do người dùng (mục khay) và do ứng dụng toàn màn hình; overlay chỉ hiện khi cả hai đều không. */
+let userHidden = false;
+let fullscreen = false;
+let shown = true;
+
+/** `force`: cửa sổ vừa bị Rust hiện lên (khay, gọi về); đang phải ẩn thì ẩn lại. */
+function applyVisibility(force = false): void {
+  const show = !userHidden && !(autoHide && fullscreen);
+  if (show === shown) {
+    if (force && !show) getCurrentWindow().hide().catch((err) => console.error(err));
+    return;
+  }
+  shown = show;
+  const win = getCurrentWindow();
+  if (show) {
+    // dt bị chặn nên pet tiếp tục từ chỗ cũ, không nhảy cóc
+    last = performance.now();
+    frame();
+    pets.invalidate();
+    win.show().catch((err) => console.error(err));
+  } else {
+    window.clearTimeout(frameTimer);
+    win.hide().catch((err) => console.error(err));
+  }
+}
+
+listen<{ busy: boolean; fullscreen: boolean }>("busy-changed", (e) => {
+  pets.events.setBusy(e.payload.busy);
+  setFullscreen(e.payload.fullscreen);
+}).catch((err) => console.error(err));
+function setFullscreen(on: boolean): void {
+  fullscreen = on;
+  applyVisibility();
+}
+listen<boolean>("overlay-visible", (e) => {
+  pets.events.setHidden(!e.payload);
+  userHidden = !e.payload;
+  applyVisibility(true);
+}).catch((err) => console.error(err));
+listen(SUMMON_EVENT, () => {
+  userHidden = false;
+  applyVisibility(true);
+}).catch((err) => console.error(err));
+listen<boolean>("quiet-toggle", (e) => {
+  const next = loadConfig();
+  next.quiet = e.payload;
+  saveConfig(next).catch((err) => console.error(err));
+}).catch((err) => console.error(err));
 listen<SummonPayload>(SUMMON_EVENT, (e) => pets.summon(e.payload.id, dropX(e.payload.avoid))).catch((err) => console.error(err));
 refreshPrimaryCenter().catch((err) => console.error(err));
 frame();

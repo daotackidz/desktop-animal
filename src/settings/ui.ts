@@ -21,6 +21,7 @@ export interface SettingsActions {
   setTalk(patch: Partial<TalkOptions>): void;
   setPotty(on: boolean): void;
   setEvents(patch: Partial<Pick<AppConfig, "events" | "weather">>): void;
+  setFlags(patch: Partial<Pick<AppConfig, "quiet" | "daily" | "autoHide">>): void;
 }
 
 export type TalkOptions = Pick<AppConfig, "talk" | "talkLang" | "reminders" | "onlineLines">;
@@ -141,7 +142,7 @@ export class SettingsUi {
   }
 
   /** Cài đặt chung cho mọi pet. */
-  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather">): void {
+  renderGeneral(liveliness: number, talk: TalkOptions, potty: boolean, fx: Pick<AppConfig, "events" | "weather" | "quiet" | "daily" | "autoHide">): void {
     const { min, max } = LIMITS.liveliness;
     const lang = h(
       "select",
@@ -153,6 +154,9 @@ export class SettingsUi {
     this.generalEl.replaceChildren(
       this.slider("Mức sôi động", min, max, 1, liveliness, (v) => LIVELINESS_LABELS[v] ?? "", (v) => this.actions.setLiveliness(v)),
       h("p", { className: "hint", textContent: "Cũng ảnh hưởng tới sự kiện bất ngờ." }),
+      this.toggle("Chế độ yên tĩnh (pet chỉ ngồi, nằm, ngủ)", fx.quiet, (on) => this.actions.setFlags({ quiet: on })),
+      this.toggle("Nhịp ngày đêm (đêm ngủ nhiều, sáng vươn vai)", fx.daily, (on) => this.actions.setFlags({ daily: on })),
+      this.toggle("Tự ẩn khi có ứng dụng toàn màn hình", fx.autoHide, (on) => this.actions.setFlags({ autoHide: on })),
       this.toggle("Cho pet đi vệ sinh", potty, (on) => this.actions.setPotty(on)),
       this.toggle("Sự kiện bất ngờ trên màn hình", fx.events, (on) => this.actions.setEvents({ events: on })),
       this.toggle("Hiệu ứng thời tiết (mưa, tuyết, lá rơi)", fx.weather, (on) => this.actions.setEvents({ weather: on }), !fx.events),

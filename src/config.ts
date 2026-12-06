@@ -38,6 +38,12 @@ export interface AppConfig {
   events: boolean;
   /** Hiệu ứng thời tiết (tuyết, mưa, lá rơi); chỉ có tác dụng khi `events` bật. */
   weather: boolean;
+  /** Chế độ yên tĩnh: pet chủ yếu ngồi, nằm, ngủ; tắt zoomies, sự kiện, tiếng kêu. */
+  quiet: boolean;
+  /** Nhịp ngày đêm: đêm ngủ nhiều, sáng hay vươn vai. */
+  daily: boolean;
+  /** Tự ẩn pet khi có ứng dụng toàn màn hình hoặc đang trình chiếu. */
+  autoHide: boolean;
 }
 
 export type TalkLang = "vi" | "en" | "mix";
@@ -86,7 +92,7 @@ export function newPetConfig(kind: PetKind, name?: string): PetConfig {
 }
 
 export function defaultConfig(): AppConfig {
-  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true };
+  return { pets: [newPetConfig("cat")], liveliness: LIMITS.liveliness.default, ...DEFAULT_TALK, potty: true, events: true, weather: true, quiet: false, daily: true, autoHide: true };
 }
 
 const DEFAULT_TALK = { talk: true, talkLang: "vi" as TalkLang, reminders: false, onlineLines: false };
@@ -133,6 +139,9 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     potty: (raw as AppConfig).potty !== false,
     events: (raw as AppConfig).events !== false,
     weather: (raw as AppConfig).weather !== false,
+    quiet: (raw as AppConfig).quiet === true,
+    daily: (raw as AppConfig).daily !== false,
+    autoHide: (raw as AppConfig).autoHide !== false,
   };
 }
 

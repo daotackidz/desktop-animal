@@ -339,6 +339,14 @@ const eat = PECK.map(([down, n], i) =>
   ),
 );
 
+// Bới đất: mỏ chúi sát đất, hất lên rồi xúc xuống, chân bước tại chỗ.
+const dig = [
+  pose({ tilt: 14, hdx: 0, hdy: 9, bill: "down", eyes: "happy", tailA: 20, feet: [0, 1, 0, 0] }),
+  pose({ tilt: 8, hdx: 1, hdy: 5, bill: "down", eyes: "happy", tailA: 14, feet: [0, 0, 0, 1] }),
+  pose({ tilt: 14, hdx: 0, hdy: 9, bill: "open", eyes: "happy", tailA: 22, feet: [0, 0, 0, 1] }),
+  pose({ tilt: 10, hdx: 0, hdy: 7, bill: "down", eyes: "blink", tailA: 16, feet: [0, 1, 0, 0] }),
+];
+
 // Nhún nhảy quạc quạc, vỗ cánh.
 const PLAY: Pose[] = [
   { squash: 1, eyes: "happy", tailA: 10 },
@@ -473,6 +481,7 @@ const duck: PetSpriteSet = {
     drag: { frames: drag, fps: 6, loop: true },
     lie: { frames: lie, fps: 3, loop: true },
     eat: { frames: eat, fps: 6, loop: true },
+    dig: { frames: dig, fps: 6, loop: true },
     play: { frames: play, fps: 8, loop: true },
     stretch: { frames: stretch, fps: 5, loop: false },
     dizzy: { frames: dizzy, fps: 4, loop: true },

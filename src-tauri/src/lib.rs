@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
-    menu::{Menu, MenuItem, Submenu},
+    menu::{CheckMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -354,11 +354,11 @@ fn list_windows() -> Vec<(Rect, bool)> {
     Vec::new()
 }
 
-/// Một ứng dụng toàn màn hình, trình chiếu hoặc chế độ không làm phiền đang chiếm màn hình:
-/// `SHQueryUserNotificationState` (tín hiệu Windows dùng để chặn thông báo), thêm so khớp cửa sổ
-/// foreground với màn hình làm dự phòng.
+/// (busy, fullscreen): `busy` gồm cả chế độ không làm phiền (chỉ chặn sự kiện); `fullscreen` chỉ khi
+/// toàn màn hình thật hoặc trình chiếu (đủ để ẩn pet). Dựa vào `SHQueryUserNotificationState`,
+/// thêm so khớp cửa sổ foreground với màn hình làm dự phòng.
 #[cfg(windows)]
-fn fullscreen_busy() -> bool {
+fn fullscreen_busy() -> (bool, bool) {
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
@@ -371,48 +371,56 @@ fn fullscreen_busy() -> bool {
         },
     };
 
-    // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME
-    const BUSY_STATES: [i32; 4] = [2, 3, 4, 6];
+    // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE
+    const FULLSCREEN_STATES: [i32; 3] = [2, 3, 4];
+    const QUNS_QUIET_TIME: i32 = 6;
     unsafe {
         let mut state = 0;
-        if SHQueryUserNotificationState(&mut state) == 0 && BUSY_STATES.contains(&(state as i32)) {
-            return true;
+        if SHQueryUserNotificationState(&mut state) == 0 {
+            if FULLSCREEN_STATES.contains(&(state as i32)) {
+                return (true, true);
+            }
+            if state as i32 == QUNS_QUIET_TIME {
+                return (true, false);
+            }
         }
         let hwnd = GetForegroundWindow();
         if hwnd.is_null() || hwnd == GetShellWindow() {
-            return false;
+            return (false, false);
         }
         let mut pid = 0;
         GetWindowThreadProcessId(hwnd, &mut pid);
         if pid == std::process::id() {
-            return false;
+            return (false, false);
         }
         let mut class = [0u16; 32];
         let len = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
         let class = String::from_utf16_lossy(&class[..len]);
         if class == "Progman" || class == "WorkerW" {
-            return false;
+            return (false, false);
         }
         let mut window: RECT = std::mem::zeroed();
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = size_of::<MONITORINFO>() as u32;
         let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         if GetWindowRect(hwnd, &mut window) == 0 || GetMonitorInfoW(monitor, &mut info) == 0 {
-            return false;
+            return (false, false);
         }
         let m = info.rcMonitor;
-        window.left <= m.left && window.top <= m.top && window.right >= m.right && window.bottom >= m.bottom
+        let full = window.left <= m.left && window.top <= m.top && window.right >= m.right && window.bottom >= m.bottom;
+        (full, full)
     }
 }
 
 #[cfg(not(windows))]
-fn fullscreen_busy() -> bool {
-    false
+fn fullscreen_busy() -> (bool, bool) {
+    (false, false)
 }
 
 #[derive(Clone, Copy, Serialize)]
 struct BusyPayload {
     busy: bool,
+    fullscreen: bool,
 }
 
 /// Dò trạng thái toàn màn hình ~0,45 s một lần (mỗi 3 chu kỳ của tracker).
@@ -422,7 +430,7 @@ const BUSY_CHECK_TICKS: u32 = 3;
 /// pets can stand on, only when they change.
 fn spawn_platform_tracker(app: AppHandle) {
     thread::spawn(move || {
-        let mut last_busy: Option<bool> = None;
+        let mut last_busy: Option<(bool, bool)> = None;
         let mut last: Option<Vec<Platform>> = None;
         let mut last_walls: Option<Vec<Wall>> = None;
         let mut geometry = None;
@@ -444,10 +452,10 @@ fn spawn_platform_tracker(app: AppHandle) {
             }
             let reemit = ticks.is_multiple_of(PLATFORM_REEMIT_TICKS);
             if ticks.is_multiple_of(BUSY_CHECK_TICKS) || reemit {
-                let busy = fullscreen_busy();
-                if reemit || last_busy != Some(busy) {
-                    let _ = window.emit("busy-changed", BusyPayload { busy });
-                    last_busy = Some(busy);
+                let state = fullscreen_busy();
+                if reemit || last_busy != Some(state) {
+                    let _ = window.emit("busy-changed", BusyPayload { busy: state.0, fullscreen: state.1 });
+                    last_busy = Some(state);
                 }
             }
             ticks = ticks.wrapping_add(1);
@@ -557,12 +565,22 @@ fn show_overlay_on_summon(app: &AppHandle) {
     });
 }
 
+/// Mục khay "Chế độ yên tĩnh"; giữ lại để overlay cập nhật dấu tích khi đổi từ Cài đặt.
+struct QuietItem(CheckMenuItem<tauri::Wry>);
+
+#[tauri::command]
+fn set_quiet_checked(item: tauri::State<QuietItem>, on: bool) {
+    let _ = item.0.set_checked(on);
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Cài đặt…", true, None::<&str>)?;
     let feed_item = MenuItem::with_id(app, "feed", "Cho ăn", true, None::<&str>)?;
     let summon_item = MenuItem::with_id(app, "summon", "Gọi thú cưng về", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Ẩn / Hiện thú cưng", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
+    let quiet = CheckMenuItem::with_id(app, "quiet", "Chế độ yên tĩnh", true, false, None::<&str>)?;
+    app.manage(QuietItem(quiet.clone()));
     let events = Submenu::with_items(
         app,
         "Gọi sự kiện",
@@ -574,7 +592,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "event:ufo", "UFO bắt cóc", true, None::<&str>)?,
         ],
     )?;
-    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &events, &toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &feed_item, &summon_item, &events, &quiet, &toggle, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("Desktop Animal")
@@ -590,7 +608,12 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 show_settings(tray.app_handle());
             }
         })
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "quiet" => {
+                if let Some(window) = app.get_webview_window(OVERLAY_LABEL) {
+                    let _ = window.emit("quiet-toggle", quiet.is_checked().unwrap_or(false));
+                }
+            }
             "settings" => show_settings(app),
             "feed" => feed(app),
             "summon" => summon_all(app),
@@ -628,7 +651,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![open_settings, phrases::fetch_phrases])
+        .invoke_handler(tauri::generate_handler![open_settings, set_quiet_checked, phrases::fetch_phrases])
         .setup(|app| {
             let window = app
                 .get_webview_window(OVERLAY_LABEL)

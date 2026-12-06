@@ -270,3 +270,177 @@ export const CAKE: EventFrame = [
   ".onnnno.",
   "..oooo..",
 ];
+
+// ---------- GĐ2: Tết + Valentine ----------
+/** Cành mai/đào: F cánh, H cánh tối, C nhụy; biến thể 0 = mai vàng (có trong EVENT_PALETTE). */
+export const BLOSSOM_VARIANTS: readonly Readonly<Record<"F" | "H" | "C", string>>[] = [
+  { F: "#ffd23f", H: "#f2a81d", C: "#c8641a" }, // mai vàng
+  { F: "#f9a8c9", H: "#e0699b", C: "#ffe36e" }, // đào hồng
+];
+/** Bóng bay tim: Q thân, q phần tối; biến thể 0 = đỏ (có trong EVENT_PALETTE). */
+export const BALLOON_VARIANTS: readonly Readonly<Record<"Q" | "q", string>>[] = [
+  { Q: "#e63946", q: "#a4243b" }, // đỏ
+  { Q: "#f49ac1", q: "#d9578f" }, // hồng
+];
+Object.assign(EVENT_PALETTE, BLOSSOM_VARIANTS[0], BALLOON_VARIANTS[0]);
+
+// ---------- Phong bao lì xì 8x12, 2 frame (lắc) ----------
+export const LIXI_W = 8;
+export const LIXI_H = 12;
+const LIXI_BASE = [
+  "ooooooo",
+  "orrrrro",
+  "oRRRRRo",
+  "orryrro",
+  "orryyro",
+  "oryYyro",
+  "orryyro",
+  "orryrro",
+  "orrrrro",
+  "oryyyro",
+  "orrrrro",
+  "ooooooo",
+];
+export const LIXI_FRAMES: readonly EventFrame[] = [
+  LIXI_BASE.map((r) => r.padEnd(LIXI_W, ".")),
+  // nghiêng: nửa trên lệch phải 1 ô
+  LIXI_BASE.map((r, i) => (i < 6 ? "." + r : r).padEnd(LIXI_W, ".")),
+];
+
+// ---------- Lân 40x28, 4 frame (đầu gật, chân bước) ----------
+export const LION_W = 40;
+export const LION_H = 28;
+
+// Đầu lân 18x16 quay phải: sừng vàng, bờm vàng, mắt to, râu trắng
+const LION_HEAD = [
+  ".......oyo",
+  "......oyYo",
+  "..oooooyyooooo",
+  ".oyyyyyyyrrrrro",
+  "oyYyyyyyrrrrrrro",
+  "oyyYyyrrwwrrwwrrro",
+  "oyYyyyrweewrweerRo",
+  "oyyyyyrweewrweerRo",
+  "oyYyyyrrwwrrrwwrRo",
+  ".oyyyrpprrYYrpprRo",
+  ".oyyyrrorrrrrorRo",
+  "..oyyyrroooorRo",
+  "...oyyyrrrrRo",
+  "....owwwwwwo",
+  ".....owwwwo",
+  "......owwo",
+].map((r) => r.padEnd(18, "."));
+
+function lionBody(): EventFrame {
+  const g = new Grid(34, 15);
+  for (let x = 0; x < 34; x++) {
+    const top = x < 8 ? 4 + Math.floor(x / 2) : 8;
+    for (let y = top; y < 13; y++) g.put(x, y, y >= 11 ? "R" : "r");
+    g.put(x, top, "o");
+    g.put(x, 13, x % 4 < 3 ? "y" : "Y"); // viền vải vàng
+    g.put(x, 14, "o");
+    if (x % 2 === 0 && top > 4) g.put(x, top + 1, "y"); // tua bờm sống lưng
+  }
+  for (let y = 4; y < 14; y++) g.put(0, y, "o");
+  // hoa văn thoi vàng
+  for (const cx of [5, 12, 19, 26]) g.stamp([".y.", "yYy", ".y."], cx - 1, 9);
+  // đuôi: chùm vàng vểnh lên
+  g.stamp(["..oyo", ".oyYo", "oyYyo", "oyyYo", ".oyo."], 0, 0);
+  return g.done();
+}
+const LION_BODY = lionBody();
+
+// Chân quần: cặp xa (tối) và gần, bước lệch pha
+function lionFrame(f: number): EventFrame {
+  const g = new Grid(LION_W, LION_H);
+  const dyHead = [4, 5, 6, 5][f];
+  const step = [-2, 0, 2, 0][f];
+  const leg = (x: number, c: string) => {
+    for (let y = 24; y < 27; y++) {
+      g.put(x - 1, y, "o");
+      g.line(x, y, x + 2, y, c);
+      g.put(x + 3, y, "o");
+    }
+    g.line(x - 1, 27, x + 3, 27, "N");
+  };
+  leg(4 + step, "Y");
+  leg(10 - step, "y");
+  leg(25 - step, "Y");
+  leg(31 + step, "y");
+  g.stamp(LION_BODY, 0, 9);
+  g.stamp(LION_HEAD, 22, dyHead);
+  return g.done();
+}
+export const LION_FRAMES: readonly EventFrame[] = [0, 1, 2, 3].map(lionFrame);
+
+// ---------- Cành mai/đào 32x48, 4 frame nở dần ----------
+export const BLOSSOM_W = 32;
+export const BLOSSOM_H = 48;
+
+// [x, y tâm hoa, trễ nở 0|1]
+const BLOOM_SITES: readonly [number, number, number][] = [
+  [26, 6, 0], [16, 5, 1], [7, 10, 0], [22, 15, 1], [28, 21, 0],
+  [13, 19, 0], [5, 25, 1], [19, 27, 1], [27, 32, 1], [11, 33, 0],
+];
+const BLOOM_LV = [
+  ["HH", "HF"],
+  [".F.", "FCF", ".F."],
+  [".FFF.", "FFHFF", "FHCHF", "FFHFF", ".FFF."],
+];
+
+function blossomFrame(f: number): EventFrame {
+  const g = new Grid(BLOSSOM_W, BLOSSOM_H);
+  const wood = (x0: number, y0: number, x1: number, y1: number, thick: boolean) => {
+    g.line(x0, y0, x1, y1, "N");
+    g.line(x0 + 1, y0, x1 + 1, y1, "n");
+    if (thick) g.line(x0 + 2, y0, x1 + 2, y1, "n");
+  };
+  // thân chính cong lên phải, rồi các nhánh phụ
+  wood(8, 47, 9, 40, true);
+  wood(9, 40, 12, 33, true);
+  wood(12, 33, 17, 27, false);
+  wood(17, 27, 22, 17, false);
+  wood(22, 17, 26, 7, false);
+  wood(12, 33, 5, 26, false);
+  wood(12, 33, 11, 34, false);
+  wood(19, 27, 27, 32, false);
+  wood(20, 21, 14, 19, false);
+  wood(22, 17, 28, 21, false);
+  wood(21, 14, 16, 6, false);
+  wood(14, 19, 7, 11, false);
+  for (const [cx, cy, delay] of BLOOM_SITES) {
+    const art = BLOOM_LV[Math.min(2, Math.max(0, f - delay))];
+    g.stamp(art, cx - Math.floor(art[0].length / 2), cy - Math.floor(art.length / 2));
+  }
+  return g.done();
+}
+export const BLOSSOM_FRAMES: readonly EventFrame[] = [0, 1, 2, 3].map(blossomFrame);
+
+// ---------- Cánh hoa 3x3, 2 frame (lật); dùng palette BLOSSOM_VARIANTS ----------
+export const PETAL_W = 3;
+export const PETAL_H = 3;
+export const PETAL_FRAMES: readonly EventFrame[] = [
+  ["FF.", "FFH", ".H."],
+  ["...", "HFH", "..."],
+];
+
+// ---------- Bóng bay tim 10x14 (dây 1x8 vẽ bằng code, màu k) ----------
+export const BALLOON_W = 10;
+export const BALLOON_H = 14;
+export const BALLOON_STRING_LEN = 8;
+export const HEART_BALLOON: EventFrame = [
+  ".ooo..ooo.",
+  "oQQQooQQQo",
+  "oQwwQQQQQo",
+  "oQwQQQQQQo",
+  "oQQQQQQQqo",
+  "oQQQQQQQqo",
+  ".oQQQQQqo.",
+  "..oQQQqo..",
+  "...oQQqo..",
+  "....oqo...",
+  "...oqqqo..",
+  "....ooo...",
+  ".....o....",
+  ".....o....",
+];

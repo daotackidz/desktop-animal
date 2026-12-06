@@ -9,6 +9,7 @@ import { frameBounds, frameId, spriteCache } from "../sprites/spriteCache";
 import type { AnyAnimationName, Frame, PetSpriteSet } from "../sprites/types";
 import { Mood } from "./mood";
 import type { MoodName } from "./phrases";
+import { MORNING_STRETCH, rhythm } from "./rhythm";
 
 export type PetState =
   | "idle" | "walk" | "run" | "sit" | "sleep" | "fall" | "drag" | "happy" | "chase"
@@ -22,7 +23,7 @@ export type PetEvent =
   | "toy" | "scratch" | "roll" | "pounce" | "drink" | "sneeze" | "hiccup" | "hic" | "dustbath" | "perch"
   | "slide" | "wallow" | "swim" | "ruminate" | "crow" | "call" | "worm";
 /** States the random behavior loop can pick from. */
-type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin" | "roll" | "sneeze" | "dustbath" | "pounce";
+export type AutoState = "idle" | "walk" | "run" | "sit" | "sleep" | "lie" | "eat" | "play" | "fly" | "groom" | "dig" | "spin" | "roll" | "sneeze" | "dustbath" | "pounce";
 
 export const GRAVITY = 2200; // px/s^2
 const BOUNCE_MIN_SPEED = 450; // landing faster than this bounces
@@ -500,11 +501,13 @@ export class Pet {
       (s !== "spin" || TAIL_CHASERS.has(kind)) &&
       (s !== "dig" || this.onFloor) &&
       (s !== "dustbath" || DUSTERS.has(kind)) &&
-      (s !== "pounce" || (POUNCERS.has(kind) && this.liveliness > 0));
+      (s !== "pounce" || (POUNCERS.has(kind) && this.liveliness > 0)) &&
+      rhythm.allows(s);
+    if (rhythm.morning() && (from === "idle" || from === "sit") && this.has("stretch") && Math.random() < MORNING_STRETCH) return "stretch";
     const next = pickWeighted(
       NEXT[from]
         .filter(([s]) => allowed(s))
-        .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1) * (s === "dustbath" || s === "sneeze" ? level : 1)]),
+        .map(([s, w]): [AutoState, number] => [s, w * (weights[s] ?? 1) * rhythm.weight(s) * (s === "dustbath" || s === "sneeze" ? level : 1)]),
     );
     const result = next === "sleep" && this.has("lie") && Math.random() < 0.5 ? "lie" : next;
     if (result === "run" && this.canSlide && Math.random() < (this.mood.name === "excited" ? 1 : SLIDE_CHANCE)) {
@@ -707,7 +710,7 @@ export class Pet {
 
   /** Tự làm một hành động ngay (dùng để thử); false nếu bộ sprite không có animation cần. */
   act(state: "zoomies" | "shake" | "roll" | "sneeze" | "hiccup" | "dustbath" | "pounce" | "circle" | "yawn" | "slide" | "ruminate"): boolean {
-    if (this.busy || !this.has(state)) return false;
+    if (this.busy || !this.has(state) || (state === "zoomies" && rhythm.quiet)) return false;
     if (state === "slide" ? !this.canSlide : state === "ruminate" && !RUMINANTS.has(this.config.kind)) return false;
     this.interrupt();
     if (state === "slide") this.prepareSlide();
@@ -739,7 +742,7 @@ export class Pet {
   /** Cơ hội zoomies từ mức gốc `base`, theo mức sôi động và tâm trạng. */
   zoomChance(base: number): number {
     const mood = this.mood.name === "excited" ? 2 : this.mood.name === "bored" ? 1.5 : 1;
-    return base * (ZOOMIES_LEVEL[this.liveliness] ?? 1) * mood;
+    return base * (ZOOMIES_LEVEL[this.liveliness] ?? 1) * mood * rhythm.zoomies();
   }
 
   /** Được dọn chỗ bẩn: quay về phía đó, hiện tim. */
@@ -867,7 +870,7 @@ export class Pet {
       let x = this.x + this.facing * this.moveSpeed(this.state !== "walk") * (zoomies ? ZOOMIES_SPEED : 1) * dt;
       const lead = this.facing === 1 ? this.width : 0;
       // đang trong tương tác hoặc chạy điên: không leo tường, tới mép thì luôn quay đầu
-      const climbs = this.has("climb") && !this.engaged && !zoomies;
+      const climbs = this.has("climb") && !this.engaged && !zoomies && !rhythm.quiet;
       const wall = climbs ? wallAhead(this.x + lead, x + lead, this.facing, floorY, this.height) : null;
       if (wall && Math.random() < WINDOW_CLIMB_CHANCE) {
         this.x = wall.x - lead;

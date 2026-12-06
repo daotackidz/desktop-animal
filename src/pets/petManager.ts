@@ -11,6 +11,7 @@ import { GRAVITY, Pet } from "./pet";
 import { CALLS } from "./phrases";
 import { PlayDirector } from "./play";
 import { PottyDirector } from "./potty";
+import { rhythm } from "./rhythm";
 import { SpeciesDirector } from "./species";
 import { SpeechDirector } from "./speech";
 
@@ -169,15 +170,17 @@ export class PetManager {
     this.species.configure(config.liveliness);
     this.yawning.clear();
     this.yawnDue = [];
-    this.events.configure({ events: config.events, weather: config.weather, level: config.liveliness });
+    rhythm.configure(config.quiet, config.daily);
+    this.species.setQuiet(config.quiet);
+    this.events.configure({ events: config.events && !config.quiet, weather: config.weather, level: config.liveliness });
     this.speech.configure(
       { talk: config.talk, lang: config.talkLang, reminders: config.reminders, online: config.onlineLines, level: config.liveliness },
       config.pets.map((p) => p.id),
     );
     if (this.butterflyAt === Infinity) this.scheduleButterfly();
-    // pet bị ẩn hoặc xóa giữa chừng: hủy như khi bị kéo
+    // pet bị ẩn hoặc xóa giữa chừng (hoặc vào chế độ yên tĩnh): hủy như khi bị kéo
     for (const ix of [...this.interactions]) {
-      if (ix.members.some((m) => !this.pets.includes(m))) this.cancel(ix);
+      if (config.quiet || ix.members.some((m) => !this.pets.includes(m))) this.cancel(ix);
     }
   }
 
@@ -208,6 +211,7 @@ export class PetManager {
 
   /** When two moving pets bump into each other they may stop and greet. */
   private socialize(): void {
+    if (rhythm.quiet) return;
     for (let i = 0; i < this.pets.length; i++) {
       const a = this.pets[i];
       for (let j = i + 1; j < this.pets.length; j++) {
@@ -319,14 +323,15 @@ export class PetManager {
     if ((this.scanTimer -= dt) > 0) return;
     this.scanTimer = SCAN_PERIOD;
     this.potty.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
-    this.play.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
-    if (!this.play.busy) this.species.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
+    if (!rhythm.quiet) this.play.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
+    if (!rhythm.quiet && !this.play.busy) this.species.scan(this.clock, this.pets, (p) => this.free(p) && !p.hungry);
     this.events.scan(this.clock);
     this.scan();
   }
 
   /** Mỗi giây: bướm tới hạn thì thả bướm; rồi dò các cặp rảnh xem có mở được tương tác mới không. */
   private scan(): void {
+    if (rhythm.quiet) return;
     if (this.clock >= this.butterflyAt && this.interactions.length === 0) {
       const candidates = this.pets.filter((p) => this.free(p));
       if (candidates.length > 0) {
