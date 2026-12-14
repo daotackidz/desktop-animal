@@ -22,6 +22,8 @@ const EYE: Record<Eyes, string[]> = {
 interface Face {
   eyes?: Eyes;
   beak?: Beak;
+  /** Đầu nghiêng hẳn (1 mắt) khi đi/chạy ngang. */
+  side?: boolean;
 }
 
 const layer = () => grid(W, H);
@@ -61,6 +63,17 @@ function headGrid({ eyes = "open" }: Face): Grid {
   return g;
 }
 
+/** Đầu nghiêng hẳn sang phải: 1 mắt, má hồng sát mỏ, vệt cổ sáng ở gáy. */
+function headSideGrid({ eyes = "open" }: Face): Grid {
+  const g = grid(20, 17);
+  put(g, ellipse(10, 9, 9.2, 7.9, 2.2), "b");
+  shade(g);
+  put(g, [[1, 11], [2, 12], [1, 13]], "l", true);
+  put(g, [[14, 12], [15, 12]], "p", true);
+  stamp(g, EYE[eyes], 11, 4);
+  return g;
+}
+
 function beakGrid(b: Beak): Grid {
   const g = grid(7, 8);
   if (b === "shut") put(g, polygon([[0, 0.5], [5, 2], [0, 3.6]]), "y");
@@ -89,7 +102,7 @@ function wattleGrid(jig = 0): Grid {
 function head(x0: number, y0: number, face: Face = {}, flip = false, jig = 0): Part[] {
   const x = Math.round(x0);
   const y = Math.round(y0);
-  const h = headGrid(face);
+  const h = face.side ? headSideGrid(face) : headGrid(face);
   if (flip) return [part(mirror(combGrid()), x + 4, y - 4), part(mirror(h), x, y)];
   const beak = face.beak ?? "shut";
   const down = beak === "down";
@@ -212,6 +225,7 @@ const idle = IDLE.map((p) => pose(p));
 const STEP: Point[] = [[3, 0], [2, 0], [0, 0], [-2, 0], [-3, 0], [-3, 2], [0, 4], [3, 2]];
 const walk = Array.from({ length: 8 }, (_, f) =>
   pose({
+    side: true,
     feet: [STEP[f], STEP[(f + 4) % 8]],
     dy: [0, -1, -1, 0][f % 4] as number,
     hdx: [2, 1, 0, -1, 2, 1, 0, -1][f],
@@ -227,7 +241,7 @@ const RUN: Pose[] = [
   { dy: -1, hdx: 2, hdy: 3, feet: [[5, 0], [-5, 1]], wingA: 205, farWingA: 220, tailA: -8, jig: -1 },
   { dy: -2, hdx: 2, hdy: 2, feet: [[2, 3], [-2, 4]], wingA: 165, farWingA: 185, tailA: -12 },
 ];
-const run = RUN.map((p) => pose(p));
+const run = RUN.map((p) => pose({ ...p, side: true }));
 
 /** Soi nửa trái lưới sang nửa phải (dáng ngồi chính diện). */
 function symmetric(g: Grid): Grid {

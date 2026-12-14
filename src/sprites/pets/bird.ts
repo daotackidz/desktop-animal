@@ -53,6 +53,19 @@ function headGrid({ eyes = "open" }: Face): Grid {
   return g;
 }
 
+/** Đầu nghiêng hẳn sang phải: 1 mắt, chỏm lông chĩa ra sau. */
+function headSideGrid({ eyes = "open" }: Face): Grid {
+  const g = grid(24, 20);
+  put(g, ellipse(10.5, 10.8, 10.2, 8.9, 2.2), "b");
+  put(g, polygon([[3, 4], [2, 0.5], [5.5, 2], [7.5, 0.2], [9.5, 3.5]]), "b");
+  shade(g);
+  put(g, ellipse(14, 15.6, 6.5, 4.2), "a", true);
+  put(g, [[5, 2], [7, 2]], "s", true);
+  put(g, [[15, 14], [16, 14]], "p", true);
+  stamp(g, EYE[eyes], 12, 7);
+  return g;
+}
+
 function beakGrid(b: Beak): Grid {
   const g = grid(7, 7);
   if (b === "shut") put(g, polygon([[0, 0.5], [5, 2], [0, 3.5]]), "y");
@@ -67,10 +80,10 @@ function beakGrid(b: Beak): Grid {
 }
 
 /** Đầu + mỏ (mỏ là part riêng để có viền tách khỏi đầu). */
-function head(x0: number, y0: number, face: Face = {}, flip = false): Part[] {
+function head(x0: number, y0: number, face: Face = {}, flip = false, side = false): Part[] {
   const x = Math.round(x0);
   const y = Math.round(y0);
-  const h = headGrid(face);
+  const h = side ? headSideGrid(face) : headGrid(face);
   const beak = face.beak ?? "shut";
   if (flip) return [part(mirror(h), x, y)];
   return [part(h, x, y), part(beakGrid(beak), x + (beak === "down" || beak === "tuck" ? 16 : 19), y + (beak === "down" || beak === "tuck" ? 15 : 10))];
@@ -131,6 +144,7 @@ interface Pose extends Face {
   /** Độ nhấc bàn chân khỏi đất. */
   lift?: number;
   flip?: boolean;
+  side?: boolean;
   /** Cánh gần vẽ đè lên đầu (khi giơ cao). */
   wingOver?: boolean;
   /** Dời vai ra sau để cánh giơ cao không che mặt. */
@@ -138,7 +152,7 @@ interface Pose extends Face {
   extra?: Part[];
 }
 
-function pose({ dx = 0, dy = 0, squash = 0, hdx = 0, hdy = 0, wingA = 160, wingL = 12, wingW = 4.5, farWingA, tailA = 200, lift = 0, flip = false, wingOver = false, shoulderDx = 0, extra = [], ...face }: Pose): Frame {
+function pose({ dx = 0, dy = 0, squash = 0, hdx = 0, hdy = 0, wingA = 160, wingL = 12, wingW = 4.5, farWingA, tailA = 200, lift = 0, flip = false, side = false, wingOver = false, shoulderDx = 0, extra = [], ...face }: Pose): Frame {
   const cx = 21 + dx;
   const cy = 27 + dy + squash * 0.5;
   const rx = 11 + squash * 0.6;
@@ -147,7 +161,7 @@ function pose({ dx = 0, dy = 0, squash = 0, hdx = 0, hdy = 0, wingA = 160, wingL
   const foot = Math.max(FLOOR - lift, bottom + 1);
   const legs = bottom < FLOOR ? [leg(cx - 2, bottom - 2, foot, true), leg(cx + 3, bottom - 2, foot)] : [];
   const shoulder: Point = [cx + 5 + shoulderDx, cy - 3];
-  const hd = head(16 + dx + hdx, 5 + dy + squash + hdy, face, flip);
+  const hd = head(16 + dx + hdx, 5 + dy + squash + hdy, face, flip, side);
   const wings = [wing(shoulder, wingA, wingL, wingW)];
   return compose(W, H, [
     ...(farWingA !== undefined ? [wing([shoulder[0] + 2, shoulder[1] - 1], farWingA, wingL, wingW, true)] : []),
@@ -176,7 +190,7 @@ const HOP: Pose[] = [
   { dy: -3, lift: 2, tailA: 205, wingA: 160 },
   { squash: 1, tailA: 210 },
 ];
-const walk = HOP.map((p) => pose(p));
+const walk = HOP.map((p) => pose({ ...p, side: true }));
 
 const RUN: Pose[] = [
   { squash: 2, dy: 1, tailA: 205, wingA: 165 },
@@ -185,7 +199,7 @@ const RUN: Pose[] = [
   { dy: -5, lift: 4, tailA: 195, wingA: 150, wingL: 14, farWingA: 200, wingOver: true },
   { dy: -2, lift: 1, tailA: 205, wingA: 170 },
 ];
-const run = RUN.map((p) => pose(p));
+const run = RUN.map((p) => pose({ ...p, side: true }));
 
 /** Thân xù lông tròn: các chỏm lông dựng quanh lưng; `ruff` đổi pha chỏm để lông lay nhẹ. */
 function puffBody(cx: number, cy: number, rx: number, ry: number, ruff: number): Part {

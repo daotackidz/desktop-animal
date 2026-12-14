@@ -41,10 +41,34 @@ interface Face {
   mouth?: Mouth;
   /** Mặt nhìn thẳng ra người xem (dáng ngồi). */
   front?: boolean;
+  /** Mặt nghiêng hẳn sang phải, chỉ thấy 1 mắt (đi/chạy ngang). */
+  side?: boolean;
+}
+
+/** Đầu nghiêng profile 28x22: mõm chìa phải, 1 mắt, 2 tai chồng nhau. */
+function sideHead({ eyes = "open", ears = "up" }: Face): string[][] {
+  const g = grid(28, 22);
+  const back = ears === "back";
+  const [t1, t2]: [Point, Point] = back ? [[2, 4], [9, 3]] : [[5, 0.5], [13, 0.5]];
+  put(g, ellipse(12.5, 13.2, 11.6, 8.6, 2.3), "b");
+  put(g, ellipse(21.5, 16.2, 6, 4.4, 2), "b");
+  put(g, polygon([[2.5, 10], t1, [11, 6]]), "b");
+  put(g, polygon([[10, 6], t2, [18, 8]]), "b");
+  put(g, [[1, 15], [0, 16], [1, 17], [1, 18], [11, 21], [14, 21]], "b");
+  shade(g);
+  put(g, polygon([[4.5, 9], back ? [3, 5] : [5.5, 3.5], [9, 6.5]]), "p", true);
+  put(g, polygon([[12, 6.5], back ? [9, 4.5] : [13, 3.5], [16, 7.5]]), "p", true);
+  put(g, [[10, 6], [10, 7], [12, 5], [12, 6], [12, 7]], "s", true);
+  put(g, ellipse(22, 18.2, 3.8, 2.4), "a", true);
+  put(g, [[26, 14], [27, 14], [26, 15], [27, 15]], "p");
+  stamp(g, EYE[eyes], 15, 9);
+  stamp(g, ["o.o", ".o."], 22, 18);
+  return g;
 }
 
 /** Đầu chibi 28x22 nghiêng 3/4 sang phải. */
-function head({ eyes = "open", ears = "up", mouth = "w", front = false }: Face = {}): string[][] {
+function head({ eyes = "open", ears = "up", mouth = "w", front = false, side = false }: Face = {}): string[][] {
+  if (side) return sideHead({ eyes, ears });
   const g = grid(28, 22);
   const [[nt, ni], [ft, fi]] = EARS[ears];
   put(g, ellipse(14, 13.2, 12.6, 8.6, 2.3), "b");
@@ -174,7 +198,7 @@ const walk = Array.from({ length: 8 }, (_, f) =>
     bob: BOB[f],
     hdy: BOB[(f + 7) % 8] - BOB[f],
     wave: waveAt(f),
-    ears: f === 3 ? "near" : f === 7 ? "far" : "up",
+    side: true,
   }),
 );
 
@@ -196,7 +220,7 @@ const RUN: [number, number, number, number, [number, number][]][] = [
   [5, 19, 26, 12, [[-6, 1], [6, 4], [-7, 2], [7, 3]]],
 ];
 const run = RUN.map(([bx, by, bw, bh, feet], f) =>
-  pose({ bx, by, bw, bh, feet, ears: "back", tail: [[bx + 3, by + 4], [bx - 2, by + 3], [Math.max(2, bx - 7), by + 2 - (f % 2)]] }),
+  pose({ bx, by, bw, bh, feet, ears: "back", side: true, tail: [[bx + 3, by + 4], [bx - 2, by + 3], [Math.max(2, bx - 7), by + 2 - (f % 2)]] }),
 );
 
 /** Soi nửa trái lưới sang nửa phải (dáng ngồi chính diện). */

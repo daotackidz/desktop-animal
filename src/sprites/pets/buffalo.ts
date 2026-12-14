@@ -92,6 +92,8 @@ interface Face {
   mouth?: Mouth;
   /** Mặt nhìn thẳng ra người xem (dáng ngồi). */
   front?: boolean;
+  /** Nhìn nghiêng hẳn: chỉ 1 mắt (đi/chạy ngang). */
+  side?: boolean;
 }
 
 /** Trâu/bò dùng chung khung xương: thân to chắc chiếm gần kín lưới, đầu chibi, sừng/màu theo `st`. */
@@ -141,7 +143,7 @@ export function bovine(st: BovineStyle): PetSpriteSet {
   }
 
   /** Đầu chibi 26x21 nghiêng 3/4 (hoặc chính diện): mõm to phía dưới, tai ngang, sừng trên đỉnh. */
-  function head({ eyes = "open", ears = "out", mouth = "w", front = false }: Face, hx: number, hy: number): Part[] {
+  function head({ eyes = "open", ears = "out", mouth = "w", front = false, side = false }: Face, hx: number, hy: number): Part[] {
     const g = grid(26, 21);
     put(g, ellipse(13, 10, 11.6, 9.2, 2.3), "b");
     shade(g);
@@ -158,8 +160,8 @@ export function bovine(st: BovineStyle): PetSpriteSet {
     const dark = st.muzzle === "p" && (mouth === "open" || mouth === "yawn" || mouth === "gape");
     const m = dark ? m0.map((r, i) => (i === lastPink ? r : r.split("p").join("e"))) : m0;
     stamp(g, m, front ? Math.round(12.5 - m[0].length / 2) + (mouth === "chew2" ? 1 : 0) : mx, my);
-    stamp(g, EYE[eyes], 5, 4);
-    stamp(g, EYE[eyes], front ? 16 : 14, 4);
+    if (!side) stamp(g, EYE[eyes], 5, 4);
+    stamp(g, EYE[eyes], front ? 16 : side ? 15 : 14, 4);
     const at = (pg: Grid) => part(pg, hx - OX, hy - OY);
     const [nearPts, farPts] = EARS[ears];
     if (front) {
@@ -269,6 +271,7 @@ export function bovine(st: BovineStyle): PetSpriteSet {
       hdy: f % 4 === 1 ? 1 : 0,
       wag: [1, 0, -1, 0][f % 4],
       ears: f % 4 === 2 ? "down" : "out",
+      side: true,
     }),
   );
 
@@ -290,7 +293,7 @@ export function bovine(st: BovineStyle): PetSpriteSet {
     [1, 13, 38, 16, 0, [[-6, 1], [6, 4], [-7, 2], [7, 3]]],
   ];
   const run = RUN.map(([bx, by, bw, bh, d, feet], f) =>
-    pose({ bx, by, bw, bh, hx: 20, hy: HY - 1 + d + (by - 14), feet, ears: "back", mouth: "open", wag: f % 2 ? 2 : 0, tailUp: 2 }),
+    pose({ bx, by, bw, bh, hx: 20, hy: HY - 1 + d + (by - 14), feet, ears: "back", mouth: "open", wag: f % 2 ? 2 : 0, tailUp: 2, side: true }),
   );
 
   /** Ngồi chính diện: hai đùi sau tròn hai bên có móng ló ở đáy, ngực giữa; thở = vai bè ra 1px. */

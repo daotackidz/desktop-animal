@@ -31,6 +31,8 @@ const MOUTH: Record<Mouth, [number, number, string[]]> = {
 interface Face {
   eyes?: Eyes;
   mouth?: Mouth;
+  /** Nhìn nghiêng hẳn: chỉ 1 mắt (đi/chạy ngang). */
+  side?: boolean;
 }
 
 const layer = () => grid(W, H);
@@ -48,7 +50,7 @@ function along(o: Point, deg: number, uv: readonly Point[]): Point[] {
 }
 
 /** Đầu chibi 32x23: sọ tròn, mõm nhô phải, sừng nhỏ, vây tai. */
-function headGrid({ eyes = "open", mouth = "smile" }: Face): Grid {
+function headGrid({ eyes = "open", mouth = "smile", side = false }: Face): Grid {
   const g = grid(32, 23);
   put(g, ellipse(13, 12.5, 11.6, 8.8, 2.3), "b");
   put(g, ellipse(24, 14, 6.6, 4.8, 2.2), "b");
@@ -59,8 +61,8 @@ function headGrid({ eyes = "open", mouth = "smile" }: Face): Grid {
   put(g, [[11, 5], [13, 5], [12, 6]], "s", true);
   const [mx, my, m] = MOUTH[mouth];
   stamp(g, m, mx, my);
-  stamp(g, EYE[eyes], 6, 9);
-  stamp(g, EYE[eyes], 14, 9);
+  if (!side) stamp(g, EYE[eyes], 6, 9);
+  stamp(g, EYE[eyes], side ? 15 : 14, 9);
   return g;
 }
 
@@ -221,6 +223,7 @@ const walk = Array.from({ length: 8 }, (_, f) =>
     wave: waveAt(f),
     hand: [3 + STEP[(f + 4) % 8][0] * 0.5, 4],
     farHand: [3 + STEP[f][0] * 0.5, 4],
+    side: true,
   }),
 );
 
@@ -236,6 +239,7 @@ const run = Array.from({ length: 6 }, (_, f) =>
     hand: [4, 1],
     farHand: [4, 1],
     mouth: "open",
+    side: true,
   }),
 );
 

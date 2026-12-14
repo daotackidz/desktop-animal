@@ -42,6 +42,34 @@ interface Face {
   mouth?: Mouth;
   /** Mặt nhìn thẳng ra người xem (dáng ngồi). */
   front?: boolean;
+  /** Mặt nghiêng hẳn sang phải, chỉ thấy 1 mắt (đi/chạy ngang). */
+  side?: boolean;
+}
+
+// Tai đầu nghiêng: chỉ một tai gần, tai xa ló nhẹ sau đầu.
+const SIDE_EARS: Record<Ears, [Point[], Point[]]> = {
+  flop: [[[5, 1], [11, 1], [11, 7], [8, 13], [3, 12], [2, 6]], [[13, 2], [17, 0], [18, 5], [14, 5]]],
+  perk: [[[5, 2], [11, 2], [10, -3], [6, -4]], [[13, 2], [17, 0], [18, 5], [14, 5]]],
+  back: [[[5, 2], [11, 3], [3, 8], [-4, 7], [-4, 3]], [[13, 3], [13, 3], [13, 3]]],
+  flap: [[[5, 6], [11, 3], [9, -4], [4, -5], [2, 0]], [[13, 2], [17, 0], [18, 5], [14, 5]]],
+};
+
+/** Đầu cún nghiêng profile: mõm chìa phải, 1 mắt, 1 tai gần. */
+function sideHead({ eyes = "open", ears = "flop", mouth = "w" }: Face, hx: number, hy: number): Part[] {
+  const [near, far] = SIDE_EARS[ears];
+  const earGrid = (pts: Point[]) => darken(shade(put(grid(38, 30), polygon(pts.map(([x, y]) => [x + 6, y + 6] as Point)), "b")));
+  const earPart = (g: Grid) => part(g, hx - 6, hy - 6);
+  const g = grid(26, 20);
+  put(g, ellipse(11, 10.5, 10.4, 9, 2.2), "b");
+  put(g, ellipse(19.5, 13.6, 6, 4.4, 2), "b");
+  put(g, [[0, 13], [0, 14], [1, 15], [10, 19], [14, 19]], "b");
+  shade(g);
+  put(g, ellipse(20, 15, 4.6, 3), "a", true);
+  put(g, [[23, 10], [24, 10], [25, 10], [23, 11], [24, 11], [25, 11], [24, 12]], "e");
+  put(g, [[23, 10]], "w");
+  stamp(g, mouth === "tongue" ? ["o.", ".o", ".pp", ".pp"] : ["o.o", ".o."], 17, 15);
+  stamp(g, EYE[eyes], 12, 5);
+  return [earPart(earGrid(far)), part(g, hx, hy), earPart(earGrid(near))];
 }
 
 /** Tô tông tối cho tai: b → s, l → b. */
@@ -51,7 +79,8 @@ function darken(g: Grid): Grid {
 }
 
 /** Đầu cún 26x20 nghiêng 3/4: tai xa, mặt, tai gần (mỗi phần một lớp có viền). */
-function head({ eyes = "open", ears = "flop", mouth = "w", front = false }: Face, hx: number, hy: number): Part[] {
+function head({ eyes = "open", ears = "flop", mouth = "w", front = false, side = false }: Face, hx: number, hy: number): Part[] {
+  if (side) return sideHead({ eyes, ears, mouth }, hx, hy);
   const [near, far] = EARS[ears];
   const earGrid = (pts: Point[]) => darken(shade(put(grid(38, 30), polygon(pts.map(([x, y]) => [x + 6, y + 6] as Point)), "b")));
   const earPart = (g: Grid) => part(g, hx - 6, hy - 6);
@@ -167,6 +196,7 @@ const walk = Array.from({ length: 8 }, (_, f) =>
     hdy: BOB[(f + 7) % 8] - BOB[f],
     wag: [2, 0, -2, 0][f % 4],
     ears: f % 4 === 2 ? "perk" : "flop",
+    side: true,
   }),
 );
 
@@ -187,7 +217,7 @@ const RUN: [number, number, number, number, [number, number][]][] = [
   [7, 20, 22, 13, [[-1, 0], [0, 4], [-2, 0], [1, 4]]],
   [5, 19, 26, 12, [[-6, 1], [6, 4], [-7, 2], [7, 3]]],
 ];
-const run = RUN.map(([bx, by, bw, bh, feet], f) => pose({ bx, by, bw, bh, feet, ears: "back", mouth: "tongue", wag: f % 2 ? -1 : 1 }));
+const run = RUN.map(([bx, by, bw, bh, feet], f) => pose({ bx, by, bw, bh, feet, ears: "back", mouth: "tongue", side: true, wag: f % 2 ? -1 : 1 }));
 
 /** Soi nửa trái lưới sang nửa phải (dáng ngồi chính diện). */
 function symmetric(g: Grid): Grid {

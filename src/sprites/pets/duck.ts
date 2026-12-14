@@ -29,6 +29,8 @@ const BILL: Record<Bill, [number, number, string[]]> = {
 interface Face {
   eyes?: Eyes;
   bill?: Bill;
+  /** Đầu nghiêng hẳn (1 mắt) khi đi/chạy ngang. */
+  side?: boolean;
 }
 
 const layer = () => grid(W, H);
@@ -75,11 +77,23 @@ function headGrid({ eyes = "open" }: Face): Grid {
   return g;
 }
 
+/** Đầu nghiêng hẳn sang phải: 1 mắt, chỏm tơ chĩa ra sau. */
+function headSideGrid({ eyes = "open" }: Face): Grid {
+  const g = grid(22, 19);
+  put(g, ellipse(10, 9.8, 9.6, 8.6, 2.2), "b");
+  put(g, polygon([[3.5, 3.5], [2.5, 0.2], [5, 1.8], [6.8, -0.4], [8.5, 2.8]]), "b");
+  shade(g);
+  put(g, [[5, 1], [7, 1]], "s", true);
+  put(g, [[15, 13], [16, 13]], "p", true);
+  stamp(g, EYE[eyes], 11, 6);
+  return g;
+}
+
 /** Đầu + mỏ (mỏ là part riêng để có viền); `flip` = quay ra sau, giấu mỏ. */
-function head(x0: number, y0: number, face: Face = {}, flip = false): Part[] {
+function head(x0: number, y0: number, face: Face = {}, flip = false, side = false): Part[] {
   const x = Math.round(x0);
   const y = Math.round(y0);
-  const h = headGrid(face);
+  const h = side ? headSideGrid(face) : headGrid(face);
   if (flip) return [part(mirror(h), x, y)];
   const [bx, by, rows] = BILL[face.bill ?? "shut"];
   return [part(h, x, y), part(stamp(grid(7, 6), rows, 0, 0), x + bx, y + by)];
@@ -149,7 +163,7 @@ function draw({ dx = 0, dy = 0, tilt = 0, squash = 0, puff = 0, hdx = 0, hdy = 0
   // Cánh giơ cao thì dời vai ra sau và vẽ đè lên đầu.
   const over = wingA >= 200;
   const near = wing(at(pivot, tilt, [over ? -2 : 3, -lift - ry - 2]), wingA + tilt, wingL);
-  const hd = head(hc[0] - 10, hc[1] - 9.8, face);
+  const hd = head(hc[0] - 10, hc[1] - 9.8, face, false, face.side);
   const bottom = at(pivot, tilt, [0, -lift])[1];
   const [nx, nl, fx, fl] = feet;
   return compose(W, H, [
@@ -184,6 +198,7 @@ const walk = [0, 1, 2, 3, 4, 5, 6, 7].map((f) => {
   const s = Math.sin(t);
   const c = Math.cos(t);
   return pose({
+    side: true,
     tilt: Math.round(5 * s),
     hdy: f % 4 === 2 ? -1 : 0,
     feet: [Math.round(-2.5 * c), Math.round(Math.max(0, s) * 2), Math.round(2.5 * c), Math.round(Math.max(0, -s) * 2)],
@@ -198,6 +213,7 @@ const run = [0, 1, 2, 3, 4, 5].map((f) => {
   const s = Math.sin(t);
   const c = Math.cos(t);
   return pose({
+    side: true,
     tilt: 9 + Math.round(4 * s),
     dy: f % 3 === 1 ? -1 : 0,
     hdx: 1,
