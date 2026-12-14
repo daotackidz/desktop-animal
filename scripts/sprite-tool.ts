@@ -137,7 +137,25 @@ function renderSheet(set: PetSpriteSet): Buffer {
   return encodePng(W, H, px);
 }
 
-/** App icon: first idle frame of `kind`, cropped to its visible pixels and centered on a 1024² transparent canvas. */
+const ICON_BG = [255, 240, 214];
+const ICON_RING = [242, 176, 122];
+
+/** Nền tròn màu kem có viền cam, mép khử răng cưa theo khoảng cách tới tâm. */
+function drawIconCircle(px: Uint8Array, size: number): void {
+  const c = size / 2;
+  const r = size * 0.48;
+  const ring = size * 0.035;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
+      const alpha = Math.max(0, Math.min(1, r - d + 0.5));
+      if (alpha === 0) continue;
+      const rgb = d > r - ring ? ICON_RING : ICON_BG;
+      px.set([...rgb, Math.round(alpha * 255)], (y * size + x) * 4);
+    }
+}
+
+/** App icon: first idle frame of `kind`, cropped to its visible pixels and centered on a round background. */
 function renderIcon(set: PetSpriteSet): Buffer {
   const SIZE = 1024;
   const frame = set.animations.idle.frames[0];
@@ -148,11 +166,12 @@ function renderIcon(set: PetSpriteSet): Buffer {
   }));
   const w = maxX - minX + 1;
   const h = maxY - minY + 1;
-  const scale = Math.floor((SIZE * 0.9) / Math.max(w, h));
+  const scale = Math.floor((SIZE * 0.7) / Math.max(w, h));
   const ox = Math.floor((SIZE - w * scale) / 2);
   const oy = Math.floor((SIZE - h * scale) / 2);
   const pal = buildPalette(set.defaultColors);
   const px = new Uint8Array(SIZE * SIZE * 4);
+  drawIconCircle(px, SIZE);
   for (let y = minY; y <= maxY; y++)
     for (let x = minX; x <= maxX; x++) {
       const ch = frame[y][x];

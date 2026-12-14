@@ -29,13 +29,23 @@ interface Mount {
 /** All live previews share one animation loop; mounts whose canvas left the DOM are dropped. */
 const mounts = new Set<Mount>();
 let rafId = 0;
+/** Sprite pixel-art chạy <= 12 fps: vẽ 15 lần/giây thay vì mỗi vsync, giảm CPU/GPU khi mở cài đặt. */
+const FRAME_MS = 1000 / 15;
+const schedule = () => window.setTimeout(() => onFrame(performance.now()), FRAME_MS);
 let lastTime: number | null = null;
 
 /** Renders a sprite into `canvas`, re-reading `spec` every frame so edits show immediately. */
 export function mountPreview(canvas: HTMLCanvasElement, options: PreviewOptions, spec: () => PreviewSpec): void {
   mounts.add({ canvas, spec, options, kind: null, animator: null, step: 0, elapsedMs: 0 });
-  if (rafId === 0) rafId = requestAnimationFrame(onFrame);
+  if (rafId === 0) rafId = schedule();
 }
+
+/** Chạy lại vòng vẽ (đúng một vòng) sau khi đổi tab/chế độ hoặc cửa sổ hiện lại. */
+export function resumePreviews(): void {
+  if (rafId === 0 && mounts.size > 0 && !document.hidden) rafId = schedule();
+}
+
+document.addEventListener("visibilitychange", resumePreviews);
 
 function onFrame(now: number): void {
   const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, 0.1);
@@ -46,13 +56,21 @@ function onFrame(now: number): void {
       mounts.delete(m);
       continue;
     }
+    // Canvas nằm trong trang/vùng đang ẩn thì không vẽ.
+    if (m.canvas.offsetParent === null) continue;
     const spec = m.spec();
     active.push(spec);
     draw(m.canvas, spec, advance(m, spec, dt));
   }
+  if (document.hidden || active.length === 0) {
+    // Không có gì hiển thị: dừng vòng lặp, resumePreviews() sẽ chạy lại.
+    rafId = 0;
+    lastTime = null;
+    return;
+  }
   spriteCache.prune(active);
   if (mounts.size > 0) {
-    rafId = requestAnimationFrame(onFrame);
+    rafId = schedule();
   } else {
     rafId = 0;
     lastTime = null;
@@ -90,9 +108,9 @@ function draw(canvas: HTMLCanvasElement, spec: PreviewSpec, animator: Animator):
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
   }
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.imageSmoothingEnabled = false;
